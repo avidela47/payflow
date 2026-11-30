@@ -137,13 +137,13 @@ export default function EmployeeCard({
             className="employee-card__status"
             style={
               {
-                "--status-bg": activo ? "#b2f0d5" : "#e4e9ef",
-                "--status-color": activo ? "#14583e" : "#526173",
+                "--status-bg": activo ? "#b2f0d5" : "#fbd5d5",
+                "--status-color": activo ? "#14583e" : "#7a1f1f",
               } as CSSProperties
             }
           >
             <span className="employee-card__dot" aria-hidden="true" />
-            {activo ? "Activo" : "Inactivo"}
+            {activo ? "Activo" : "Baja"}
           </span>
         </div>
 

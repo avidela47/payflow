@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { EmployeeForm, type EmployeeFormValues } from "./employee-form";
-import { deleteEmployee } from "./actions";
+import { deleteEmployee, setEmployeeActive } from "./actions";
 import EmployeeCard from "./employee-card";
 
 export type EmployeeListItem = EmployeeFormValues & {
@@ -63,6 +63,24 @@ export function EmployeesClient({ employees }: { employees: EmployeeListItem[] }
   const [confirmTarget, setConfirmTarget] = useState<EmployeeListItem | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [hoveredEmp, setHoveredEmp] = useState<EmployeeListItem | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+
+  // 2026-11-30, pedido de Ariel: poder pasar un empleado de Activo a Baja
+  // (y viceversa) desde la propia columna Estado, sin tocar Editar/Borrar
+  // que ya andaban bien. Reusa setEmployeeActive, que ya existía pero no
+  // se llamaba desde ningún lado del cliente todavía.
+  async function toggleActive(emp: EmployeeListItem) {
+    setTogglingId(emp.id);
+    const result = await setEmployeeActive(emp.id, !emp.active);
+    setTogglingId(null);
+
+    if (!result.ok) {
+      toast.error(result.error ?? "Ocurrió un error.");
+      return;
+    }
+    router.refresh();
+  }
+
   async function performDelete(emp: EmployeeListItem) {
     setDeletingId(emp.id);
     const result = await deleteEmployee(emp.id);
@@ -147,9 +165,17 @@ export function EmployeesClient({ employees }: { employees: EmployeeListItem[] }
                 {emp.telefono || emp.email || "—"}
               </TableCell>
               <TableCell>
-                <Badge variant={emp.active ? "success" : "default"}>
-                  {emp.active ? "Activo" : "Inactivo"}
-                </Badge>
+                <button
+                  type="button"
+                  disabled={togglingId === emp.id}
+                  onClick={() => toggleActive(emp)}
+                  title={emp.active ? "Pasar a Baja" : "Pasar a Activo"}
+                  className="disabled:opacity-50"
+                >
+                  <Badge variant={emp.active ? "success" : "destructive"}>
+                    {togglingId === emp.id ? "..." : emp.active ? "Activo" : "Baja"}
+                  </Badge>
+                </button>
               </TableCell>
               <TableCell>
                 <div className="flex items-center justify-end gap-2">
