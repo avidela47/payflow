@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -133,6 +133,21 @@ function PresupuestoForm({
     defaultValues?.lineas?.length ? defaultValues.lineas : [{ ...LINEA_VACIA }]
   );
 
+  // "Hoy" depende de en qué momento se ejecuta new Date() — en el server
+  // (SSR) y en el cliente (hidratación) puede caer en un día distinto (pasa
+  // justo al cruzar la medianoche UTC), y React tira error de hidratación
+  // (#418/#423/#425) porque el <input> del server no coincide con el del
+  // cliente. Por eso en modo "create" arranca vacío (igual en server y
+  // cliente, sin mismatch posible) y recién después de montado en el
+  // navegador se completa con la fecha de hoy.
+  const [fecha, setFecha] = useState(defaultValues?.fechaISO ?? "");
+  useEffect(() => {
+    if (!defaultValues) {
+      setFecha(new Date().toISOString().slice(0, 10));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   function seleccionarCliente(id: string) {
     setClientId(id);
     const c = clientes.find((cl) => cl.id === id);
@@ -205,7 +220,9 @@ function PresupuestoForm({
             id="fecha"
             name="fecha"
             type="date"
-            defaultValue={defaultValues?.fechaISO ?? new Date().toISOString().slice(0, 10)}
+            required
+            value={fecha}
+            onChange={(e) => setFecha(e.target.value)}
           />
         </div>
         <div className="flex flex-col gap-1.5">
