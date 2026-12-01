@@ -7,6 +7,9 @@ import { getSession } from "@/lib/auth";
 import { OrdenTrabajo } from "@/models/OrdenTrabajo";
 import { Luminaria } from "@/models/Luminaria";
 import { Proyecto } from "@/models/Proyecto";
+import { ProyectoAvance } from "@/models/ProyectoAvance";
+import { Remito } from "@/models/Remito";
+import { Recibo } from "@/models/Recibo";
 import { getNextSequence } from "@/models/Counter";
 import { calcularComponentesNecesarios, type ComponenteNecesario, type ModeloSinReceta } from "@/lib/componentes-necesarios";
 
@@ -121,6 +124,73 @@ export async function deleteOrdenTrabajo(id: string) {
   }
 
   revalidatePath("/ordenes");
+  return { ok: true };
+}
+
+// Cancelar: para una OT que ya generó un Proyecto de fábrica (estado
+// EN_FABRICA, nunca llegó a ejecutada:true) pero ese Proyecto todavía no
+// tiene ningún avance de producción cargado, y no hay Remito/Recibo que
+// la referencien — típicamente porque se cargó con un código de luminaria
+// mal escrito y el taller nunca va a poder completarla (no hay Receta con
+// ese código). Pedido de Ariel, 2026-12-01, para no tener que entrar a la
+// base a mano cada vez que pase esto — antes era un script puntual
+// (eliminar-ot-codigo-incorrecto.ts), ahora es una acción normal desde la
+// UI con las mismas tres validaciones de seguridad.
+export async function cancelarOrdenTrabajo(id: string): Promise<{ ok: boolean; error?: string }> {
+  const session = await getSession();
+  if (!session?.user) {
+    return { ok: false, error: "No autenticado." };
+  }
+
+  try {
+    await connectDB();
+    const orden = await OrdenTrabajo.findById(id);
+    if (!orden) {
+      return { ok: false, error: "La orden ya no existe." };
+    }
+    if (orden.ejecutada) {
+      return { ok: false, error: "Esta orden ya fue ejecutada del todo — no se puede cancelar." };
+    }
+    if (!orden.proyectoFabricaId) {
+      return { ok: false, error: "Esta orden no generó ningún proyecto de fábrica. Usá Borrar." };
+    }
+
+    const proyecto = await Proyecto.findById(orden.proyectoFabricaId);
+    if (proyecto) {
+      const avances = await ProyectoAvance.countDocuments({ proyectoId: proyecto._id });
+      if (avances > 0) {
+        return {
+          ok: false,
+          error:
+            "Ya hay producción real cargada contra el proyecto de fábrica (se descontó stock) — no se puede cancelar automáticamente.",
+        };
+      }
+    }
+
+    const [remitos, recibos] = await Promise.all([
+      Remito.countDocuments({ ordenTrabajoId: orden._id }),
+      Recibo.countDocuments({ ordenTrabajoId: orden._id }),
+    ]);
+    if (remitos > 0 || recibos > 0) {
+      return {
+        ok: false,
+        error: "Hay un remito o recibo que ya hace referencia a esta orden — no se puede cancelar automáticamente.",
+      };
+    }
+
+    if (proyecto) {
+      await Proyecto.deleteOne({ _id: proyecto._id });
+    }
+    await OrdenTrabajo.deleteOne({ _id: orden._id });
+  } catch (err) {
+    console.error("cancelarOrdenTrabajo error:", err);
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: `No se pudo cancelar: ${message}` };
+  }
+
+  revalidatePath("/ordenes");
+  revalidatePath("/proyectos");
+  revalidatePath("/fabrica-proyectos");
   return { ok: true };
 }
 
