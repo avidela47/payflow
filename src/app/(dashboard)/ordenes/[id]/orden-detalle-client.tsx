@@ -22,7 +22,7 @@ import {
   type OrdenTrabajoEstado,
 } from "@/lib/orden-trabajo-estados";
 import { proyectoEstadoLabel, proyectoEstadoBadgeVariant, type ProyectoEstado } from "@/lib/proyecto-estados";
-import { ejecutarOrdenTrabajo, deleteOrdenTrabajo } from "../actions";
+import { ejecutarOrdenTrabajo, deleteOrdenTrabajo, cancelarOrdenTrabajo } from "../actions";
 
 export type OrdenDetalle = {
   id: string;
@@ -62,6 +62,7 @@ export function OrdenDetalleClient({
   const router = useRouter();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
   const [processing, setProcessing] = useState(false);
 
   async function handleEjecutar() {
@@ -95,8 +96,28 @@ export function OrdenDetalleClient({
     router.push("/ordenes");
   }
 
+  async function handleCancelar() {
+    setProcessing(true);
+    const result = await cancelarOrdenTrabajo(orden.id);
+    setProcessing(false);
+    setCancelOpen(false);
+
+    if (!result.ok) {
+      toast.error(result.error ?? "Ocurrió un error.");
+      return;
+    }
+    toast.success("Orden y proyecto de fábrica cancelados.");
+    router.push("/ordenes");
+  }
+
   const puedeEjecutar = !orden.ejecutada;
   const puedeBorrar = !orden.ejecutada && orden.estado === "PENDIENTE";
+  // Cancelar: cuando ya se generó un Proyecto de fábrica pero la OT nunca
+  // llegó a ejecutada:true (típico caso de código mal cargado — ver
+  // cancelarOrdenTrabajo en actions.ts). El servidor vuelve a chequear si
+  // es seguro (sin avances ni Remito/Recibo enganchados) antes de borrar
+  // nada; si no lo es, el botón igual aparece pero el error explica por qué.
+  const puedeCancelar = !orden.ejecutada && proyecto !== null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -267,6 +288,12 @@ export function OrdenDetalleClient({
             Borrar
           </Button>
         )}
+        {puedeCancelar && (
+          <Button variant="delete" onClick={() => setCancelOpen(true)}>
+            <Trash2 className="h-4 w-4" />
+            Cancelar orden
+          </Button>
+        )}
         {puedeEjecutar && (
           <Button disabled={processing} onClick={() => setConfirmOpen(true)}>
             Ejecutar orden
@@ -309,6 +336,25 @@ export function OrdenDetalleClient({
             </Button>
             <Button variant="destructive" disabled={processing} onClick={handleDelete}>
               {processing ? "Borrando..." : "Sí, borrar"}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+
+      <Dialog open={cancelOpen} onOpenChange={setCancelOpen} title="Cancelar orden de trabajo" className="max-w-md">
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-muted-foreground">
+            Esto borra la orden <span className="font-medium text-foreground">{orden.numero}</span> y el
+            proyecto de fábrica {proyecto?.numero} que generó. No se puede deshacer. PayFlow va a revisar
+            de nuevo que no haya producción cargada ni remito/recibo enganchado antes de borrar — si algo
+            de eso aparece, no borra nada y te avisa por qué.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setCancelOpen(false)}>
+              Volver
+            </Button>
+            <Button variant="destructive" disabled={processing} onClick={handleCancelar}>
+              {processing ? "Cancelando..." : "Sí, cancelar orden y proyecto"}
             </Button>
           </div>
         </div>
