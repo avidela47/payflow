@@ -42,7 +42,14 @@ const presupuestoSchema = z.object({
   validezDias: z.coerce.number().int().min(0).default(5),
   vendedor: z.string().optional(),
   clientId: z.string().optional(),
-  razonSocial: z.string().min(1, "Falta la razón social."),
+  // 2026-12-01, pedido de Ariel: la razón social siempre en MAYÚSCULA al
+  // imprimir. Se normaliza acá (no solo en Client) para que también salga
+  // bien si el presupuesto viene de un cliente viejo que todavía la tenga
+  // guardada en minúscula.
+  razonSocial: z
+    .string()
+    .min(1, "Falta la razón social.")
+    .transform((v) => v.trim().toUpperCase()),
   cuit: z.string().optional(),
   direccion: z.string().optional(),
   localidad: z.string().optional(),

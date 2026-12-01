@@ -20,10 +20,12 @@ function isDuplicateKeyError(err: unknown): boolean {
 // Vault, que solo dejamos entrar a esos dos roles pero no a otros que
 // pudieran existir en el futuro).
 
-// Prolijidad de carga: sin importar cómo lo tipeen, el nombre siempre
-// queda en MAYÚSCULA y la razón social en minúscula. Se normaliza acá
-// (server action), no en el input, para que quede igual sin importar por
-// dónde se cargue o edite el cliente.
+// Prolijidad de carga: sin importar cómo lo tipeen, el nombre y la razón
+// social siempre quedan en MAYÚSCULA (2026-12-01, pedido de Ariel — antes
+// la razón social se guardaba en minúscula a propósito; ahora tiene que
+// ser igual que el nombre). Se normaliza acá (server action), no en el
+// input, para que quede igual sin importar por dónde se cargue o edite
+// el cliente.
 const clientSchema = z.object({
   nombre: z
     .string()
@@ -32,7 +34,7 @@ const clientSchema = z.object({
   razonSocial: z
     .string()
     .optional()
-    .transform((v) => (v ? v.trim().toLowerCase() : v)),
+    .transform((v) => (v ? v.trim().toUpperCase() : v)),
   cuit: z.string().optional(),
   telefono: z.string().optional(),
   email: z.string().optional(),
