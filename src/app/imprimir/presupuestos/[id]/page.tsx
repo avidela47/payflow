@@ -13,10 +13,25 @@ function formatMoneda(value: number, moneda: string): string {
   return `${moneda} ${formatted}`;
 }
 
-// Igual criterio que /imprimir/reportes/*: fuera de (dashboard), sin
-// sidebar, encabezado con los datos de ITELSA (COMPANY) — no el
-// encabezado de Gestión de Luminarias. Pensada para Ctrl+P → Guardar
-// como PDF o enviar al cliente.
+// Etiqueta chica en mayúscula arriba del valor (patrón "label encima del
+// dato" típico de comprobantes/facturas) — mucho más legible que texto
+// corrido tipo "Campo: valor", que es como estaba antes.
+function Campo({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">{label}</p>
+      <p className="text-sm text-gray-900">{children}</p>
+    </div>
+  );
+}
+
+// 2026-12-01, pedido de Ariel: lo que había (ver git log) era básico y
+// poco legible — todo corrido en párrafos, encabezados de la tabla
+// partidos en dos líneas ("P." / "Unit."), sin jerarquía visual entre
+// secciones. Mismos datos, mismo campo por campo, pero organizados en
+// tarjetas con etiqueta arriba del valor y columnas con ancho fijo para
+// que no se rompan los encabezados. No se agregó ningún dato/texto nuevo
+// que no estuviera ya en el presupuesto.
 export default async function ImprimirPresupuestoPage({ params }: { params: { id: string } }) {
   const session = await getSession();
   if (!session?.user) {
@@ -41,105 +56,179 @@ export default async function ImprimirPresupuestoPage({ params }: { params: { id
   }).format(new Date());
 
   return (
-    <div className="mx-auto max-w-4xl bg-white p-8 text-black print:p-0">
-      <div className="mb-4 flex justify-end print:hidden">
+    <div className="mx-auto max-w-4xl bg-white text-[13px] text-gray-900 print:p-0">
+      <div className="flex justify-end p-6 print:hidden">
         <PrintButton />
       </div>
 
-      <header className="flex items-start justify-between border-b-2 border-primary pb-4">
-        <div className="flex items-center gap-4">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={COMPANY.logoUrl} alt={COMPANY.name} className="h-16 w-auto object-contain" />
-          <div>
-            <p className="text-xs text-gray-600">{COMPANY.address}</p>
-            <p className="text-xs text-gray-600">Tel: {COMPANY.phone}</p>
-            <p className="text-xs text-gray-600">CUIT: {COMPANY.cuit}</p>
-            <p className="text-xs text-gray-600">{COMPANY.taxStatus}</p>
+      <div className="h-2 w-full bg-primary print:h-1.5" />
+
+      <div className="px-8 py-6 print:px-10">
+        {/* ---------- encabezado: logo/emisor a la izquierda, datos del
+            comprobante a la derecha en una tarjeta con borde ---------- */}
+        <header className="flex items-start justify-between gap-6 border-b border-gray-200 pb-6">
+          <div className="flex items-start gap-4">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={COMPANY.logoUrl} alt={COMPANY.name} className="h-14 w-auto object-contain" />
+            <div className="flex flex-col gap-0.5">
+              <p className="text-base font-bold leading-tight text-gray-900">{COMPANY.name}</p>
+              <p className="text-xs text-gray-500">{COMPANY.address}</p>
+              <p className="text-xs text-gray-500">Tel: {COMPANY.phone}</p>
+              <p className="text-xs text-gray-500">
+                CUIT {COMPANY.cuit} · {COMPANY.taxStatus}
+              </p>
+            </div>
           </div>
-        </div>
-        <div className="text-right">
-          <p className="text-lg font-bold">PRESUPUESTO</p>
-          <p className="text-sm text-gray-700">N° {presupuesto.numero}</p>
-          <p className="text-xs text-gray-500">
-            {new Date(presupuesto.fecha).toLocaleDateString("es-AR")} — válido{" "}
-            {presupuesto.validezDias} días
-          </p>
-          <p className="text-xs text-gray-500">Emitido: {emittedAt}</p>
-        </div>
-      </header>
 
-      <section className="mt-6 grid grid-cols-2 gap-4 text-sm">
-        <div>
-          <p className="font-semibold">{presupuesto.razonSocial}</p>
-          {presupuesto.cuit && <p className="text-gray-600">CUIT {presupuesto.cuit}</p>}
-          {presupuesto.direccion && (
-            <p className="text-gray-600">
-              {presupuesto.direccion}
-              {presupuesto.localidad ? `, ${presupuesto.localidad}` : ""}
+          <div className="w-64 shrink-0 rounded-lg border border-gray-200 bg-gray-50 p-4 text-right">
+            <p className="text-xs font-bold uppercase tracking-widest text-primary">Presupuesto</p>
+            <p className="mt-0.5 text-lg font-bold text-gray-900">N° {presupuesto.numero}</p>
+            <div className="mt-3 flex flex-col gap-1.5 text-right">
+              <Campo label="Fecha">
+                {new Date(presupuesto.fecha).toLocaleDateString("es-AR")}
+              </Campo>
+              <Campo label="Validez">{presupuesto.validezDias} días</Campo>
+              <Campo label="Emitido">{emittedAt}</Campo>
+            </div>
+          </div>
+        </header>
+
+        {/* ---------- cliente / meta del presupuesto, en dos tarjetas ---------- */}
+        <section className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-5">
+          <div className="rounded-lg border border-gray-200 p-4 sm:col-span-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">
+              Cliente
             </p>
-          )}
-          {presupuesto.telefono && <p className="text-gray-600">Tel: {presupuesto.telefono}</p>}
-          {presupuesto.email && <p className="text-gray-600">{presupuesto.email}</p>}
-          {presupuesto.condicionIva && <p className="text-gray-600">{presupuesto.condicionIva}</p>}
-        </div>
-        <div className="text-right text-gray-600">
-          {presupuesto.vendedor && <p>Vendedor: {presupuesto.vendedor}</p>}
-          {presupuesto.atencion && <p>Atención: {presupuesto.atencion}</p>}
-          {presupuesto.cotizacion && <p>Cotización: {presupuesto.cotizacion}</p>}
-        </div>
-      </section>
+            <p className="mt-0.5 text-base font-bold text-gray-900">{presupuesto.razonSocial}</p>
+            <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2">
+              {presupuesto.cuit && <Campo label="CUIT">{presupuesto.cuit}</Campo>}
+              {presupuesto.condicionIva && <Campo label="IVA">{presupuesto.condicionIva}</Campo>}
+              {presupuesto.direccion && (
+                <Campo label="Dirección">
+                  {presupuesto.direccion}
+                  {presupuesto.localidad ? `, ${presupuesto.localidad}` : ""}
+                </Campo>
+              )}
+              {presupuesto.telefono && <Campo label="Teléfono">{presupuesto.telefono}</Campo>}
+              {presupuesto.email && (
+                <div className="col-span-2">
+                  <Campo label="Email">{presupuesto.email}</Campo>
+                </div>
+              )}
+            </div>
+          </div>
 
-      <section className="mt-6">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="bg-gray-900 text-left text-white">
-              <th className="p-2">Código</th>
-              <th className="p-2">Descripción</th>
-              <th className="p-2 text-right">Cant.</th>
-              <th className="p-2 text-right">Bonif.</th>
-              <th className="p-2 text-right">P. Unit.</th>
-              <th className="p-2 text-right">P. Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {presupuesto.lineas.map((l, i) => (
-              <tr key={i} className="border-b border-gray-200">
-                <td className="p-2">{l.codigo || "—"}</td>
-                <td className="p-2">{l.descripcion}</td>
-                <td className="p-2 text-right">{l.cantidad}</td>
-                <td className="p-2 text-right">{l.bonificacion ? `${l.bonificacion}%` : "—"}</td>
-                <td className="p-2 text-right">{formatMoneda(l.precioUnitario, presupuesto.moneda)}</td>
-                <td className="p-2 text-right">{formatMoneda(l.precioTotal, presupuesto.moneda)}</td>
+          <div className="flex flex-col gap-3 self-start rounded-lg border border-gray-200 p-4 sm:col-span-2">
+            {presupuesto.vendedor && <Campo label="Vendedor">{presupuesto.vendedor}</Campo>}
+            {presupuesto.atencion && <Campo label="Atención a">{presupuesto.atencion}</Campo>}
+            {presupuesto.cotizacion && <Campo label="Cotización">{presupuesto.cotizacion}</Campo>}
+            {!presupuesto.vendedor && !presupuesto.atencion && !presupuesto.cotizacion && (
+              <p className="text-xs text-gray-400">—</p>
+            )}
+          </div>
+        </section>
+
+        {/* ---------- líneas ---------- */}
+        <section className="mt-6">
+          <table className="w-full table-fixed border-collapse text-sm">
+            <colgroup>
+              <col className="w-10" />
+              <col className="w-24" />
+              <col />
+              <col className="w-14" />
+              <col className="w-16" />
+              <col className="w-20" />
+              <col className="w-24" />
+            </colgroup>
+            <thead>
+              <tr className="bg-gray-900 text-left text-[11px] uppercase tracking-wide text-white">
+                <th className="whitespace-nowrap p-2.5 text-center">#</th>
+                <th className="whitespace-nowrap p-2.5">Código</th>
+                <th className="p-2.5">Descripción</th>
+                <th className="whitespace-nowrap p-2.5 text-right">Cant.</th>
+                <th className="whitespace-nowrap p-2.5 text-right">Bonif.</th>
+                <th className="whitespace-nowrap p-2.5 text-right">P. Unit.</th>
+                <th className="whitespace-nowrap p-2.5 text-right">P. Total</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+            </thead>
+            <tbody>
+              {presupuesto.lineas.map((l, i) => (
+                <tr key={i} className={i % 2 === 1 ? "bg-gray-50" : undefined}>
+                  <td className="border-b border-gray-200 p-2.5 text-center text-gray-400">
+                    {i + 1}
+                  </td>
+                  <td className="border-b border-gray-200 p-2.5 font-medium text-gray-700">
+                    {l.codigo || "—"}
+                  </td>
+                  <td className="border-b border-gray-200 p-2.5 leading-snug text-gray-900">
+                    {l.descripcion}
+                  </td>
+                  <td className="border-b border-gray-200 p-2.5 text-right text-gray-700">
+                    {l.cantidad}
+                  </td>
+                  <td className="border-b border-gray-200 p-2.5 text-right text-gray-700">
+                    {l.bonificacion ? `${l.bonificacion}%` : "—"}
+                  </td>
+                  <td className="whitespace-nowrap border-b border-gray-200 p-2.5 text-right text-gray-700">
+                    {formatMoneda(l.precioUnitario, presupuesto.moneda)}
+                  </td>
+                  <td className="whitespace-nowrap border-b border-gray-200 p-2.5 text-right font-semibold text-gray-900">
+                    {formatMoneda(l.precioTotal, presupuesto.moneda)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
 
-      <section className="mt-4 flex justify-end">
-        <table className="w-64 text-sm">
-          <tbody>
-            <tr>
-              <td className="p-1 text-gray-600">Subtotal</td>
-              <td className="p-1 text-right">{formatMoneda(presupuesto.subtotal, presupuesto.moneda)}</td>
-            </tr>
-            <tr>
-              <td className="p-1 text-gray-600">IVA</td>
-              <td className="p-1 text-right">{formatMoneda(presupuesto.iva, presupuesto.moneda)}</td>
-            </tr>
-            <tr className="border-t border-gray-300 font-bold">
-              <td className="p-1">Total</td>
-              <td className="p-1 text-right">{formatMoneda(presupuesto.total, presupuesto.moneda)}</td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
+        {/* ---------- totales ---------- */}
+        <section className="mt-4 flex justify-end break-inside-avoid">
+          <table className="w-72 text-sm">
+            <tbody>
+              <tr>
+                <td className="py-1 text-gray-500">Subtotal</td>
+                <td className="py-1 text-right text-gray-700">
+                  {formatMoneda(presupuesto.subtotal, presupuesto.moneda)}
+                </td>
+              </tr>
+              <tr>
+                <td className="py-1 text-gray-500">IVA</td>
+                <td className="py-1 text-right text-gray-700">
+                  {formatMoneda(presupuesto.iva, presupuesto.moneda)}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+        <section className="flex justify-end">
+          <div className="flex w-72 items-center justify-between rounded-lg border border-primary bg-primary/5 px-4 py-2.5">
+            <span className="text-sm font-bold uppercase tracking-wide text-gray-700">Total</span>
+            <span className="text-lg font-bold text-primary">
+              {formatMoneda(presupuesto.total, presupuesto.moneda)}
+            </span>
+          </div>
+        </section>
 
-      <section className="mt-6 text-xs text-gray-600">
-        {presupuesto.formaPago && <p>Forma de pago: {presupuesto.formaPago}</p>}
-        {presupuesto.plazoEntrega && <p>Plazo de entrega: {presupuesto.plazoEntrega}</p>}
-        {presupuesto.comentario && <p className="mt-2">{presupuesto.comentario}</p>}
-      </section>
+        {/* ---------- condiciones comerciales ---------- */}
+        {(presupuesto.formaPago || presupuesto.plazoEntrega || presupuesto.comentario) && (
+          <section className="mt-6 break-inside-avoid rounded-lg border border-gray-200 p-4">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">
+              Condiciones comerciales
+            </p>
+            <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {presupuesto.formaPago && <Campo label="Forma de pago">{presupuesto.formaPago}</Campo>}
+              {presupuesto.plazoEntrega && (
+                <Campo label="Plazo de entrega">{presupuesto.plazoEntrega}</Campo>
+              )}
+            </div>
+            {presupuesto.comentario && (
+              <p className="mt-3 border-t border-gray-100 pt-3 text-xs leading-relaxed text-gray-600">
+                {presupuesto.comentario}
+              </p>
+            )}
+          </section>
+        )}
+      </div>
     </div>
   );
 }
