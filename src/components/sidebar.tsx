@@ -52,6 +52,7 @@ import {
   Calculator,
   BadgeDollarSign,
   Megaphone,
+  Settings,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -99,6 +100,10 @@ type NavItem = {
 // original de la app), planta (lo que se fue sumando con la fusión).
 const navItems: NavItem[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard, roles: ["OWNER", "ACCOUNTANT"] },
+  // Solo OWNER — ajuste global (piso de stock de fábrica, ver
+  // /configuracion/page.tsx), no un módulo restringible por usuario.
+  // 2026-12-01, pedido de Ariel.
+  { href: "/configuracion", label: "Configuración", icon: Settings, roles: ["OWNER"] },
   {
     href: "/reportes",
     label: "Reportes",

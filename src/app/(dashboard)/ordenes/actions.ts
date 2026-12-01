@@ -12,6 +12,7 @@ import { Remito } from "@/models/Remito";
 import { Recibo } from "@/models/Recibo";
 import { getNextSequence } from "@/models/Counter";
 import { calcularComponentesNecesarios, type ComponenteNecesario, type ModeloSinReceta } from "@/lib/componentes-necesarios";
+import { obtenerStockMinimoFabricacion } from "@/lib/configuracion";
 
 async function generarNumeroOrden(): Promise<string> {
   const seq = await getNextSequence("ordenTrabajo");
@@ -208,12 +209,22 @@ const PRIORIDAD_ORIGEN = ["FABRICADA", "NACIONAL", "IMPORTADA"] as const;
 // resultado) y previsualizarComponentesNecesarios (que es de solo lectura,
 // para mostrar en la OT antes de ejecutarla qué se va a terminar
 // fabricando). Misma prioridad FABRICADA → NACIONAL → IMPORTADA.
+//
+// 2026-12-01, pedido de Ariel: no quiere que un pedido nuevo consuma el
+// stock de Luminaria FABRICADA por debajo de un piso configurable (ver
+// /configuracion, lib/configuracion.ts — mismo número para toda luminaria
+// fabricada). Lo que el piso no deja tomar del stock existente se manda a
+// fabricar aparte, aunque el stock total ya alcanzara para el pedido. El
+// piso NO aplica a NACIONAL/IMPORTADA (comprado) — ahí se sigue usando
+// todo el stock disponible, igual que siempre. Con el piso en 0 (default)
+// el comportamiento es idéntico al de siempre.
 async function calcularAFabricar(
   lineas: { codigoLuminaria: string; descripcion: string; cantidad: number }[]
 ): Promise<{
   itemsDescontados: { codigo: string; origen: string; cantidad: number }[];
   aFabricar: { codigoLuminaria: string; descripcion: string; cantidad: number }[];
 }> {
+  const stockMinimoFabricacion = await obtenerStockMinimoFabricacion();
   const itemsDescontados: { codigo: string; origen: string; cantidad: number }[] = [];
   const aFabricar: { codigoLuminaria: string; descripcion: string; cantidad: number }[] = [];
 
@@ -222,7 +233,9 @@ async function calcularAFabricar(
     for (const origen of PRIORIDAD_ORIGEN) {
       if (pendiente <= 0) break;
       const lum = await Luminaria.findOne({ codigo: linea.codigoLuminaria, origen });
-      const disponible = lum?.stockActual ?? 0;
+      const disponibleTotal = lum?.stockActual ?? 0;
+      const disponible =
+        origen === "FABRICADA" ? Math.max(0, disponibleTotal - stockMinimoFabricacion) : disponibleTotal;
       if (disponible <= 0) continue;
       const tomar = Math.min(pendiente, disponible);
       itemsDescontados.push({ codigo: linea.codigoLuminaria, origen, cantidad: tomar });
