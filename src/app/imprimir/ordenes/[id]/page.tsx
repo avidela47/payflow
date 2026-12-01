@@ -2,9 +2,16 @@ import { redirect } from "next/navigation";
 import { getSession, requireModuleAccess } from "@/lib/auth";
 import { connectDB } from "@/lib/db";
 import { OrdenTrabajo } from "@/models/OrdenTrabajo";
+import { Proyecto } from "@/models/Proyecto";
 import { ordenTrabajoEstadoLabel } from "@/lib/orden-trabajo-estados";
 import { COMPANY } from "@/lib/company";
 import { PrintButton } from "@/components/print-button";
+import { previsualizarComponentesNecesarios } from "@/app/(dashboard)/ordenes/actions";
+import {
+  calcularComponentesNecesarios,
+  type ComponenteNecesario,
+  type ModeloSinReceta,
+} from "@/lib/componentes-necesarios";
 
 function Campo({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -43,6 +50,32 @@ export default async function ImprimirOrdenPage({ params }: { params: Promise<{ 
     dateStyle: "long",
     timeStyle: "short",
   }).format(new Date());
+
+  // Componentes necesarios (Receta) para el taller — pedido de Ariel,
+  // 2026-12-01: acá SÍ se muestra siempre que corresponda (a diferencia de
+  // la pantalla /ordenes/[id], que lo oculta una vez que existe el
+  // Proyecto porque ahí hay un link directo a /proyectos/[id]). El PDF es
+  // un papel aparte que el taller se lleva, no hay link a ningún lado.
+  let componentesNecesarios: ComponenteNecesario[] = [];
+  let modelosSinReceta: ModeloSinReceta[] = [];
+
+  if (orden.proyectoFabricaId) {
+    const proyecto = await Proyecto.findById(orden.proyectoFabricaId).lean();
+    if (proyecto) {
+      const pendientes = proyecto.items
+        .map((it) => ({ modelo: it.modelo, cantidad: it.cantidadSolicitada - it.cantidadCompletada }))
+        .filter((it) => it.cantidad > 0);
+      const resultado = await calcularComponentesNecesarios(pendientes);
+      componentesNecesarios = resultado.componentes;
+      modelosSinReceta = resultado.modelosSinReceta;
+    }
+  } else if (!orden.ejecutada) {
+    const preview = await previsualizarComponentesNecesarios(id);
+    if (preview.ok) {
+      componentesNecesarios = preview.componentes ?? [];
+      modelosSinReceta = preview.modelosSinReceta ?? [];
+    }
+  }
 
   return (
     <div className="mx-auto max-w-3xl bg-white text-[11px] text-gray-900 print:p-0">
@@ -127,6 +160,50 @@ export default async function ImprimirOrdenPage({ params }: { params: Promise<{ 
             </tbody>
           </table>
         </section>
+
+        {(componentesNecesarios.length > 0 || modelosSinReceta.length > 0) && (
+          <section className="mt-3 break-inside-avoid">
+            <p className="mb-1.5 text-[9px] font-semibold uppercase tracking-wider text-gray-500">
+              Componentes necesarios para fabricar
+            </p>
+            {componentesNecesarios.length > 0 && (
+              <table className="w-full table-fixed border-collapse text-[11px]">
+                <colgroup>
+                  <col className="w-24" />
+                  <col />
+                  <col className="w-20" />
+                </colgroup>
+                <thead>
+                  <tr className="bg-gray-900 text-left text-[9px] uppercase tracking-wide text-white">
+                    <th className="whitespace-nowrap p-1.5">Componente</th>
+                    <th className="p-1.5">Descripción</th>
+                    <th className="whitespace-nowrap p-1.5 text-right">Necesario</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {componentesNecesarios.map((c, i) => (
+                    <tr key={i} className={i % 2 === 1 ? "bg-gray-50" : undefined}>
+                      <td className="border-b border-gray-200 p-1.5 font-medium text-gray-700">
+                        {c.codigoComponente}
+                      </td>
+                      <td className="border-b border-gray-200 p-1.5 leading-snug text-gray-900">
+                        {c.descripcionComponente}
+                      </td>
+                      <td className="border-b border-gray-200 p-1.5 text-right font-semibold text-gray-900">
+                        {c.cantidadNecesaria}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {modelosSinReceta.length > 0 && (
+              <p className="mt-1 text-[10px] text-amber-600">
+                Sin receta activa: {modelosSinReceta.map((m) => `${m.cantidad} ${m.modelo}`).join(", ")}.
+              </p>
+            )}
+          </section>
+        )}
 
         {orden.notas && (
           <section className="mt-3 break-inside-avoid rounded-md border border-gray-200 p-2.5">
