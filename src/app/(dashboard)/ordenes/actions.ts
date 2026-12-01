@@ -28,7 +28,12 @@ const lineaSchema = z.object({
 
 const ordenSchema = z.object({
   clientId: z.string().optional(),
-  razonSocial: z.string().min(1, "Falta el cliente."),
+  // 2026-12-01, pedido de Ariel: igual que en Presupuesto, se normaliza acá
+  // a mayúscula aunque venga de un Cliente viejo guardado en minúscula.
+  razonSocial: z
+    .string()
+    .min(1, "Falta el cliente.")
+    .transform((v) => v.trim().toUpperCase()),
   presupuestoId: z.string().optional(),
   numeroPresupuesto: z.string().optional(),
   fechaEntrega: z.string().optional(),
