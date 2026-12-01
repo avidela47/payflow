@@ -2,7 +2,18 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Bell, CheckCircle, PackagePlus, Play, Plus, Settings2, Trash2, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Bell,
+  CheckCircle,
+  PackagePlus,
+  PackageSearch,
+  Play,
+  Plus,
+  Settings2,
+  Trash2,
+  X,
+} from "lucide-react";
 import {
   listarProyectosActivos,
   tomarProyecto,
@@ -405,6 +416,36 @@ export function FabricaProyectosClient({
                         </div>
                       ))}
                     </div>
+
+                    {(p.componentesNecesarios.length > 0 || p.modelosSinReceta.length > 0) && (
+                      <details className="mb-3.5 rounded-lg border" style={{ borderColor: "#1e3448" }}>
+                        <summary
+                          className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 text-[11px] font-semibold"
+                          style={{ color: "#5eead4" }}
+                        >
+                          <PackageSearch size={13} /> Componentes necesarios
+                        </summary>
+                        <div className="border-t px-3 py-2" style={{ borderColor: "#1e3448" }}>
+                          {p.componentesNecesarios.map((c) => (
+                            <div
+                              key={c.componenteId}
+                              className="flex justify-between border-b py-1 text-[11px] last:border-b-0"
+                              style={{ borderColor: "#1e344880", color: "#cbd5e1" }}
+                            >
+                              <span className="truncate">
+                                {c.codigoComponente} — {c.descripcionComponente}
+                              </span>
+                              <span className="font-bold text-white">{c.cantidadNecesaria}</span>
+                            </div>
+                          ))}
+                          {p.modelosSinReceta.length > 0 && (
+                            <p className="mt-1 text-[10px]" style={{ color: "#f59e0b" }}>
+                              Sin receta activa: {p.modelosSinReceta.map((m) => `${m.cantidad} ${m.modelo}`).join(", ")}
+                            </p>
+                          )}
+                        </div>
+                      </details>
+                    )}
 
                     {p.tomadoPor && (
                       <div className="mb-2.5 text-[11px]" style={{ color: "#64748b" }}>

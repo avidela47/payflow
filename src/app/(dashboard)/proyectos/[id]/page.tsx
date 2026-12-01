@@ -4,6 +4,7 @@ import { connectDB } from "@/lib/db";
 import { requireModuleAccess } from "@/lib/auth";
 import { Proyecto } from "@/models/Proyecto";
 import { ProyectoAvance } from "@/models/ProyectoAvance";
+import { calcularComponentesNecesarios } from "@/lib/componentes-necesarios";
 import {
   Table,
   TableBody,
@@ -33,6 +34,16 @@ export default async function ProyectoDetallePage({ params }: { params: Promise<
 
   const solicitado = proyecto.items.reduce((a, i) => a + i.cantidadSolicitada, 0);
   const completado = proyecto.items.reduce((a, i) => a + i.cantidadCompletada, 0);
+
+  // Componentes necesarios para lo que todavía falta de ESTE proyecto —
+  // no se cuenta lo ya completado (sus componentes ya se descontaron al
+  // cargar ese avance, ver lib/fabricacion.ts) ni se suma contra otros
+  // proyectos abiertos. Pedido de Ariel, 2026-12-01.
+  const { componentes: componentesNecesarios, modelosSinReceta } = await calcularComponentesNecesarios(
+    proyecto.items
+      .map((it) => ({ modelo: it.modelo, cantidad: it.cantidadSolicitada - it.cantidadCompletada }))
+      .filter((it) => it.cantidad > 0)
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -101,6 +112,43 @@ export default async function ProyectoDetallePage({ params }: { params: Promise<
           </TableBody>
         </Table>
       </div>
+
+      {(completado < solicitado) && (
+        <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-4">
+          <h2 className="text-sm font-medium text-muted-foreground">
+            Componentes necesarios para lo pendiente
+          </h2>
+          {componentesNecesarios.length > 0 ? (
+            <Table compact>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="whitespace-nowrap">Componente</TableHead>
+                  <TableHead>Descripción</TableHead>
+                  <TableHead className="whitespace-nowrap text-right">Necesario</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {componentesNecesarios.map((c, i) => (
+                  <TableRow key={i}>
+                    <TableCell className="whitespace-nowrap font-medium">{c.codigoComponente}</TableCell>
+                    <TableCell>{c.descripcionComponente}</TableCell>
+                    <TableCell className="whitespace-nowrap text-right">{c.cantidadNecesaria}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Ninguno de los modelos pendientes tiene una Receta activa cargada.
+            </p>
+          )}
+          {modelosSinReceta.length > 0 && (
+            <p className="text-xs text-warning">
+              Sin Receta activa: {modelosSinReceta.map((m) => `${m.cantidad} ${m.modelo}`).join(", ")}.
+            </p>
+          )}
+        </div>
+      )}
 
       {proyecto.notas && <p className="text-sm text-muted-foreground">{proyecto.notas}</p>}
 

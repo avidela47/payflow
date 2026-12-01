@@ -8,6 +8,7 @@ import { OrdenTrabajo } from "@/models/OrdenTrabajo";
 import { Luminaria } from "@/models/Luminaria";
 import { Proyecto } from "@/models/Proyecto";
 import { getNextSequence } from "@/models/Counter";
+import { calcularComponentesNecesarios, type ComponenteNecesario, type ModeloSinReceta } from "@/lib/componentes-necesarios";
 
 async function generarNumeroOrden(): Promise<string> {
   const seq = await getNextSequence("ordenTrabajo");
@@ -128,6 +129,80 @@ export async function deleteOrdenTrabajo(id: string) {
 // el Despacho correspondiente, igual que el resto de PayFlow).
 const PRIORIDAD_ORIGEN = ["FABRICADA", "NACIONAL", "IMPORTADA"] as const;
 
+// Chequeo de stock compartido entre ejecutarOrdenTrabajo (que sí guarda el
+// resultado) y previsualizarComponentesNecesarios (que es de solo lectura,
+// para mostrar en la OT antes de ejecutarla qué se va a terminar
+// fabricando). Misma prioridad FABRICADA → NACIONAL → IMPORTADA.
+async function calcularAFabricar(
+  lineas: { codigoLuminaria: string; descripcion: string; cantidad: number }[]
+): Promise<{
+  itemsDescontados: { codigo: string; origen: string; cantidad: number }[];
+  aFabricar: { codigoLuminaria: string; descripcion: string; cantidad: number }[];
+}> {
+  const itemsDescontados: { codigo: string; origen: string; cantidad: number }[] = [];
+  const aFabricar: { codigoLuminaria: string; descripcion: string; cantidad: number }[] = [];
+
+  for (const linea of lineas) {
+    let pendiente = linea.cantidad;
+    for (const origen of PRIORIDAD_ORIGEN) {
+      if (pendiente <= 0) break;
+      const lum = await Luminaria.findOne({ codigo: linea.codigoLuminaria, origen });
+      const disponible = lum?.stockActual ?? 0;
+      if (disponible <= 0) continue;
+      const tomar = Math.min(pendiente, disponible);
+      itemsDescontados.push({ codigo: linea.codigoLuminaria, origen, cantidad: tomar });
+      pendiente -= tomar;
+    }
+    if (pendiente > 0) {
+      aFabricar.push({
+        codigoLuminaria: linea.codigoLuminaria,
+        descripcion: linea.descripcion,
+        cantidad: pendiente,
+      });
+    }
+  }
+
+  return { itemsDescontados, aFabricar };
+}
+
+// Preview de solo lectura para la OT antes de ejecutarla: simula el mismo
+// chequeo de stock que Ejecutar (sin guardar nada) para saber qué líneas
+// van a terminar fabricándose, y a partir de eso calcula los componentes
+// (Receta) que van a hacer falta — para que Ariel vea, antes de confirmar,
+// qué se suma a lo que ya necesita la planta. Pedido de Ariel, 2026-12-01.
+// Scopeado solo a esta OT (no agrega contra otros proyectos abiertos).
+export async function previsualizarComponentesNecesarios(id: string): Promise<{
+  ok: boolean;
+  error?: string;
+  aFabricar?: { codigoLuminaria: string; descripcion: string; cantidad: number }[];
+  componentes?: ComponenteNecesario[];
+  modelosSinReceta?: ModeloSinReceta[];
+}> {
+  const session = await getSession();
+  if (!session?.user) {
+    return { ok: false, error: "No autenticado." };
+  }
+
+  try {
+    await connectDB();
+    const orden = await OrdenTrabajo.findById(id).lean();
+    if (!orden) {
+      return { ok: false, error: "La orden ya no existe." };
+    }
+
+    const { aFabricar } = await calcularAFabricar(orden.lineas);
+    const { componentes, modelosSinReceta } = await calcularComponentesNecesarios(
+      aFabricar.map((a) => ({ modelo: a.codigoLuminaria, cantidad: a.cantidad }))
+    );
+
+    return { ok: true, aFabricar, componentes, modelosSinReceta };
+  } catch (err) {
+    console.error("previsualizarComponentesNecesarios error:", err);
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: `No se pudo calcular: ${message}` };
+  }
+}
+
 export async function ejecutarOrdenTrabajo(id: string) {
   const session = await getSession();
   if (!session?.user) {
@@ -158,28 +233,7 @@ export async function ejecutarOrdenTrabajo(id: string) {
       }
     }
 
-    const itemsDescontados: { codigo: string; origen: string; cantidad: number }[] = [];
-    const aFabricar: { codigoLuminaria: string; descripcion: string; cantidad: number }[] = [];
-
-    for (const linea of orden.lineas) {
-      let pendiente = linea.cantidad;
-      for (const origen of PRIORIDAD_ORIGEN) {
-        if (pendiente <= 0) break;
-        const lum = await Luminaria.findOne({ codigo: linea.codigoLuminaria, origen });
-        const disponible = lum?.stockActual ?? 0;
-        if (disponible <= 0) continue;
-        const tomar = Math.min(pendiente, disponible);
-        itemsDescontados.push({ codigo: linea.codigoLuminaria, origen, cantidad: tomar });
-        pendiente -= tomar;
-      }
-      if (pendiente > 0) {
-        aFabricar.push({
-          codigoLuminaria: linea.codigoLuminaria,
-          descripcion: linea.descripcion,
-          cantidad: pendiente,
-        });
-      }
-    }
+    const { itemsDescontados, aFabricar } = await calcularAFabricar(orden.lineas);
 
     if (aFabricar.length > 0) {
       const numeroProyecto = await generarNumeroProyecto();

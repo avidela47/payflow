@@ -42,12 +42,22 @@ export type OrdenDetalle = {
 
 export type ProyectoResumen = { id: string; numero: string; estado: ProyectoEstado };
 
+export type ComponentesPreview = {
+  ok: boolean;
+  error?: string;
+  aFabricar?: { codigoLuminaria: string; descripcion: string; cantidad: number }[];
+  componentes?: { codigoComponente: string; descripcionComponente: string; cantidadNecesaria: number }[];
+  modelosSinReceta?: { modelo: string; cantidad: number }[];
+};
+
 export function OrdenDetalleClient({
   orden,
   proyecto,
+  componentesPreview,
 }: {
   orden: OrdenDetalle;
   proyecto: ProyectoResumen | null;
+  componentesPreview?: ComponentesPreview | null;
 }) {
   const router = useRouter();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -156,6 +166,60 @@ export function OrdenDetalleClient({
           </TableBody>
         </Table>
       </div>
+
+      {componentesPreview?.ok && (componentesPreview.aFabricar?.length ?? 0) > 0 && (
+        <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-4">
+          <h2 className="text-sm font-medium text-muted-foreground">
+            Componentes necesarios para fabricar
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Según el stock actual, al ejecutar esta orden haría falta fabricar{" "}
+            {componentesPreview.aFabricar!.map((a, i) => (
+              <span key={i}>
+                {i > 0 && ", "}
+                <span className="font-medium text-foreground">
+                  {a.cantidad} {a.codigoLuminaria}
+                </span>
+              </span>
+            ))}
+            . Esto es lo que se sumaría a lo que ya necesita la planta (solo de esta orden):
+          </p>
+
+          {(componentesPreview.componentes?.length ?? 0) > 0 ? (
+            <Table compact>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="whitespace-nowrap">Componente</TableHead>
+                  <TableHead>Descripción</TableHead>
+                  <TableHead className="whitespace-nowrap text-right">Necesario</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {componentesPreview.componentes!.map((c, i) => (
+                  <TableRow key={i}>
+                    <TableCell className="whitespace-nowrap font-medium">{c.codigoComponente}</TableCell>
+                    <TableCell>{c.descripcionComponente}</TableCell>
+                    <TableCell className="whitespace-nowrap text-right">{c.cantidadNecesaria}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Ninguno de los modelos a fabricar tiene una Receta activa cargada.
+            </p>
+          )}
+
+          {(componentesPreview.modelosSinReceta?.length ?? 0) > 0 && (
+            <p className="text-xs text-warning">
+              Sin Receta activa:{" "}
+              {componentesPreview.modelosSinReceta!.map((m) => `${m.cantidad} ${m.modelo}`).join(", ")} — no
+              se pudo calcular qué componentes hacen falta para{" "}
+              {componentesPreview.modelosSinReceta!.length === 1 ? "este modelo" : "estos modelos"}.
+            </p>
+          )}
+        </div>
+      )}
 
       {orden.ejecutada && orden.itemsDescontados.length > 0 && (
         <div className="flex flex-col gap-2">

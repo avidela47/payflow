@@ -9,6 +9,11 @@ import { ProyectoAvance } from "@/models/ProyectoAvance";
 import { PROYECTO_PRIORIDADES } from "@/lib/proyecto-estados";
 import { getNextSequence } from "@/models/Counter";
 import { ejecutarFabricacion } from "@/lib/fabricacion";
+import {
+  calcularComponentesNecesarios,
+  type ComponenteNecesario,
+  type ModeloSinReceta,
+} from "@/lib/componentes-necesarios";
 
 async function generarNumeroProyecto(): Promise<string> {
   const seq = await getNextSequence("proyecto");
@@ -25,6 +30,8 @@ export type ProyectoActivo = {
   items: { id: string; modelo: string; cantidadSolicitada: number; cantidadCompletada: number }[];
   tomadoPor?: string;
   createdAtISO: string;
+  componentesNecesarios: ComponenteNecesario[];
+  modelosSinReceta: ModeloSinReceta[];
 };
 
 // Usado por la pantalla kiosco /fabrica-proyectos para el polling (ver
@@ -32,6 +39,11 @@ export type ProyectoActivo = {
 // que son los que le interesan al taller en el día a día. Ordenados por
 // prioridad (urgente primero) y luego por antigüedad (el más viejo
 // primero), igual criterio que el original.
+//
+// 2026-12-01, pedido de Ariel: cada tarjeta del kiosco también trae los
+// componentes (Receta) necesarios para lo que ese proyecto todavía tiene
+// pendiente — calculado solo contra sus propios ítems, sin sumar contra
+// otros proyectos activos.
 export async function listarProyectosActivos(): Promise<ProyectoActivo[]> {
   await connectDB();
   const proyectos = await Proyecto.find({ estado: { $ne: "LISTO" } })
@@ -41,22 +53,34 @@ export async function listarProyectosActivos(): Promise<ProyectoActivo[]> {
   const urgentes = proyectos.filter((p) => p.prioridad === "URGENTE");
   const normales = proyectos.filter((p) => p.prioridad !== "URGENTE");
 
-  return [...urgentes, ...normales].map((p) => ({
-    id: p._id.toString(),
-    numero: p.numero,
-    cliente: p.cliente,
-    nombre: p.nombre,
-    prioridad: p.prioridad,
-    estado: p.estado as "NUEVO" | "PREPARACION" | "FABRICACION",
-    items: p.items.map((it) => ({
-      id: it.id,
-      modelo: it.modelo,
-      cantidadSolicitada: it.cantidadSolicitada,
-      cantidadCompletada: it.cantidadCompletada,
-    })),
-    tomadoPor: p.tomadoPor,
-    createdAtISO: p.createdAt.toISOString(),
-  }));
+  return Promise.all(
+    [...urgentes, ...normales].map(async (p) => {
+      const { componentes, modelosSinReceta } = await calcularComponentesNecesarios(
+        p.items
+          .map((it) => ({ modelo: it.modelo, cantidad: it.cantidadSolicitada - it.cantidadCompletada }))
+          .filter((it) => it.cantidad > 0)
+      );
+
+      return {
+        id: p._id.toString(),
+        numero: p.numero,
+        cliente: p.cliente,
+        nombre: p.nombre,
+        prioridad: p.prioridad,
+        estado: p.estado as "NUEVO" | "PREPARACION" | "FABRICACION",
+        items: p.items.map((it) => ({
+          id: it.id,
+          modelo: it.modelo,
+          cantidadSolicitada: it.cantidadSolicitada,
+          cantidadCompletada: it.cantidadCompletada,
+        })),
+        tomadoPor: p.tomadoPor,
+        createdAtISO: p.createdAt.toISOString(),
+        componentesNecesarios: componentes,
+        modelosSinReceta,
+      };
+    })
+  );
 }
 
 const itemSchema = z.object({
