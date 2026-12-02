@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus, Search } from "lucide-react";
+import { Plus, Printer, Search } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -253,10 +253,18 @@ export function SensoresClient({ items }: { items: SensorFuenteItem[] }) {
             ))}
           </Select>
         </div>
-        <Button onClick={() => setCreatingOpen(true)}>
-          <Plus className="h-4 w-4" />
-          Nuevo ítem
-        </Button>
+        <div className="flex gap-2">
+          {/* PDF sin fuentes ni Mean Well (pedido de Ariel 2026-12-02); la
+              vista tiene un link para incluirlos. */}
+          <Button variant="outline" onClick={() => window.open("/imprimir/sensores?excluir=1", "_blank")}>
+            <Printer className="h-4 w-4" />
+            Imprimir
+          </Button>
+          <Button onClick={() => setCreatingOpen(true)}>
+            <Plus className="h-4 w-4" />
+            Nuevo ítem
+          </Button>
+        </div>
       </div>
 
       <Table compact>
