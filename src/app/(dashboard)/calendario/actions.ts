@@ -191,7 +191,7 @@ export async function updateCalendarEvent(eventId: string, formData: FormData) {
         // 2026-12-02: si cambió la fecha/hora, el aviso vuelve a quedar
         // pendiente. Antes un evento ya avisado y después movido a otro
         // día quedaba con sent=true y nunca se volvía a avisar.
-        ...(dateChanged ? { sent: false } : {}),
+        ...(dateChanged ? { sent: false, reminderSent: false } : {}),
       }
     );
   } catch (err) {

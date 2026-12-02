@@ -22,6 +22,12 @@ export interface ICalendarEvent {
   color: NoteColor;
   sent: boolean;
   sentAt?: Date;
+  // 2026-12-02, pedido de Ariel: además del mail del día a las 8am, cada
+  // evento con horario manda un aviso propio 30 min antes (ver
+  // lib/calendar-reminders.ts). Independiente de `sent` (que es el del
+  // digest de las 8am). Los eventos "todo el día" no lo usan.
+  reminderSent: boolean;
+  reminderSentAt?: Date;
   createdAt: Date;
 }
 
@@ -36,6 +42,8 @@ const CalendarEventSchema = new Schema<ICalendarEvent>(
     color: { type: String, enum: NOTE_COLORS, default: "blue" },
     sent: { type: Boolean, default: false },
     sentAt: Date,
+    reminderSent: { type: Boolean, default: false },
+    reminderSentAt: Date,
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );
