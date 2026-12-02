@@ -15,6 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { Dialog } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { ALERTA_PERSONAS, FERIADOS, VACACION_COLORS } from "@/lib/vacaciones";
@@ -23,7 +24,10 @@ import { createVacacion, deleteVacacion, updateVacacion } from "./actions";
 export type VacacionPeriodo = { desde: string; hasta: string };
 export type VacacionItem = {
   id: string;
-  nombre: string;
+  employeeId: string;
+  nombre: string; // "Nombre Apellido" — tabla y referencias
+  apodo: string;
+  nombreCorto: string; // apodo o primer nombre — pastillas del calendario
   color: string;
   periodos: VacacionPeriodo[];
 };
@@ -63,7 +67,9 @@ function inicioTemporada() {
   return { y, m: 11 };
 }
 
-export function VacacionesClient({ items }: { items: VacacionItem[] }) {
+export type EmpleadoOption = { id: string; nombre: string };
+
+export function VacacionesClient({ items, empleados }: { items: VacacionItem[]; empleados: EmpleadoOption[] }) {
   const router = useRouter();
   const [inicio, setInicio] = useState(inicioTemporada);
   const [editing, setEditing] = useState<VacacionItem | "new" | null>(null);
@@ -139,7 +145,7 @@ export function VacacionesClient({ items }: { items: VacacionItem[] }) {
             {items.map((it) => (
               <div key={it.id} className="flex items-center gap-2 rounded-md bg-muted px-3 py-1.5 text-xs">
                 <span className="h-3 w-3 flex-none rounded-sm" style={{ background: it.color }} />
-                <span className="font-semibold">{it.nombre}</span>
+                <span className="font-semibold">{it.nombreCorto}</span>
                 <span className="text-muted-foreground">{resumen(it)}</span>
               </div>
             ))}
@@ -227,7 +233,7 @@ export function VacacionesClient({ items }: { items: VacacionItem[] }) {
                           className="h-2 truncate rounded-sm text-[0px] text-white sm:h-auto sm:px-1.5 sm:py-0.5 sm:text-[11px] sm:font-semibold"
                           style={{ background: f.color }}
                         >
-                          {f.nombre}
+                          {f.nombreCorto}
                         </span>
                       ))}
                     </div>
@@ -301,6 +307,9 @@ export function VacacionesClient({ items }: { items: VacacionItem[] }) {
           <VacacionForm
             key={editing === "new" ? "new" : editing.id}
             item={editing === "new" ? null : editing}
+            empleados={empleados.filter(
+              (e) => !items.some((it) => it.employeeId === e.id && (editing === "new" || it.id !== editing.id))
+            )}
             colorSugerido={VACACION_COLORS[items.length % VACACION_COLORS.length]}
             onDone={() => {
               setEditing(null);
@@ -343,16 +352,19 @@ export function VacacionesClient({ items }: { items: VacacionItem[] }) {
 
 function VacacionForm({
   item,
+  empleados,
   colorSugerido,
   onDone,
   onCancel,
 }: {
   item: VacacionItem | null;
+  empleados: EmpleadoOption[];
   colorSugerido: string;
   onDone: () => void;
   onCancel: () => void;
 }) {
-  const [nombre, setNombre] = useState(item?.nombre ?? "");
+  const [employee, setEmployee] = useState(item?.employeeId ?? "");
+  const [apodo, setApodo] = useState(item?.apodo ?? "");
   const [color, setColor] = useState(item?.color ?? colorSugerido);
   const [periodos, setPeriodos] = useState<VacacionPeriodo[]>(
     item && item.periodos.length > 0 ? item.periodos : [{ desde: "", hasta: "" }]
@@ -366,7 +378,8 @@ function VacacionForm({
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const formData = new FormData();
-    formData.set("nombre", nombre);
+    formData.set("employee", employee);
+    formData.set("apodo", apodo);
     formData.set("color", color);
     formData.set("periodos", JSON.stringify(periodos));
     setSaving(true);
@@ -383,8 +396,32 @@ function VacacionForm({
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="vac-nombre">Nombre</Label>
-        <Input id="vac-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} required />
+        <Label htmlFor="vac-empleado">Empleado</Label>
+        <Select id="vac-empleado" value={employee} onChange={(e) => setEmployee(e.target.value)} required>
+          <option value="" disabled>
+            Elegí un empleado
+          </option>
+          {/* Si la ficha es de alguien dado de baja, igual se muestra. */}
+          {item && !empleados.some((e) => e.id === item.employeeId) && (
+            <option value={item.employeeId}>{item.nombre}</option>
+          )}
+          {empleados.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.nombre}
+            </option>
+          ))}
+        </Select>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="vac-apodo">Cómo aparece en el calendario (opcional)</Label>
+        <Input
+          id="vac-apodo"
+          value={apodo}
+          maxLength={30}
+          placeholder="Ej: Pajarito, Flor — vacío = primer nombre"
+          onChange={(e) => setApodo(e.target.value)}
+        />
       </div>
 
       <div className="flex flex-col gap-1.5">

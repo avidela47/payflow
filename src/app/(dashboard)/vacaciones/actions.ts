@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { connectDB } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { puedeUsarVacaciones } from "@/lib/vacaciones-acceso";
 import { Vacacion } from "@/models/Vacacion";
 
 const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida.");
@@ -13,7 +13,8 @@ const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida.");
 // dos fechas se descarta (fila vacía); uno con solo una fecha, o con
 // "hasta" antes de "desde", es error.
 const vacacionSchema = z.object({
-  nombre: z.string().trim().min(1, "Falta el nombre."),
+  employee: z.string().regex(/^[0-9a-f]{24}$/, "Elegí un empleado."),
+  apodo: z.string().trim().max(30).optional().default(""),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Color inválido."),
   periodos: z
     .array(z.object({ desde: z.string(), hasta: z.string() }))
@@ -35,15 +36,24 @@ function parseForm(formData: FormData) {
     periodos = [];
   }
   return vacacionSchema.safeParse({
-    nombre: formData.get("nombre"),
+    employee: formData.get("employee"),
+    apodo: formData.get("apodo") ?? "",
     color: formData.get("color"),
     periodos,
   });
 }
 
+function errorDeGuardado(err: unknown) {
+  // Índice único en `employee`: una sola ficha por persona.
+  if (err && typeof err === "object" && "code" in err && (err as { code?: number }).code === 11000) {
+    return "Ese empleado ya tiene su ficha de vacaciones. Editala desde la tabla.";
+  }
+  const message = err instanceof Error ? err.message : String(err);
+  return `No se pudo guardar: ${message}`;
+}
+
 export async function createVacacion(formData: FormData) {
-  const session = await getSession();
-  if (!session?.user) return { ok: false, error: "No autenticado." };
+  if (!(await puedeUsarVacaciones())) return { ok: false, error: "No autorizado." };
 
   const parsed = parseForm(formData);
   if (!parsed.success) {
@@ -55,8 +65,7 @@ export async function createVacacion(formData: FormData) {
     await Vacacion.create(parsed.data);
   } catch (err) {
     console.error("createVacacion error:", err);
-    const message = err instanceof Error ? err.message : String(err);
-    return { ok: false, error: `No se pudo guardar: ${message}` };
+    return { ok: false, error: errorDeGuardado(err) };
   }
 
   revalidatePath("/vacaciones");
@@ -64,8 +73,7 @@ export async function createVacacion(formData: FormData) {
 }
 
 export async function updateVacacion(id: string, formData: FormData) {
-  const session = await getSession();
-  if (!session?.user) return { ok: false, error: "No autenticado." };
+  if (!(await puedeUsarVacaciones())) return { ok: false, error: "No autorizado." };
 
   const parsed = parseForm(formData);
   if (!parsed.success) {
@@ -74,11 +82,10 @@ export async function updateVacacion(id: string, formData: FormData) {
 
   try {
     await connectDB();
-    await Vacacion.findByIdAndUpdate(id, parsed.data);
+    await Vacacion.findByIdAndUpdate(id, parsed.data, { runValidators: true });
   } catch (err) {
     console.error("updateVacacion error:", err);
-    const message = err instanceof Error ? err.message : String(err);
-    return { ok: false, error: `No se pudo guardar: ${message}` };
+    return { ok: false, error: errorDeGuardado(err) };
   }
 
   revalidatePath("/vacaciones");
@@ -86,8 +93,7 @@ export async function updateVacacion(id: string, formData: FormData) {
 }
 
 export async function deleteVacacion(id: string) {
-  const session = await getSession();
-  if (!session?.user) return { ok: false, error: "No autenticado." };
+  if (!(await puedeUsarVacaciones())) return { ok: false, error: "No autorizado." };
 
   try {
     await connectDB();
