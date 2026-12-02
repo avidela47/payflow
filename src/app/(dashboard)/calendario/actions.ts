@@ -6,6 +6,7 @@ import { connectDB } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { CalendarEvent } from "@/models/CalendarEvent";
 import { NOTE_COLORS } from "@/lib/note-colors";
+import { notifyLateCalendarEvents } from "@/lib/agenda-digest";
 
 // Privado por usuario (mismo criterio que Notas): cada acción filtra/valida
 // por `user: session.user.id`, nunca se confía en un id que venga del
@@ -113,6 +114,7 @@ export async function createCalendarEvent(formData: FormData) {
 
   const userId = session.user.id;
   const { repeatCount } = parsed.data;
+  let createdIds: string[] = [];
 
   try {
     await connectDB();
@@ -134,11 +136,21 @@ export async function createCalendarEvent(formData: FormData) {
         color: parsed.data.color,
       };
     });
-    await CalendarEvent.insertMany(docs);
+    const created = await CalendarEvent.insertMany(docs);
+    createdIds = created.map((doc) => doc._id.toString());
   } catch (err) {
     console.error("createCalendarEvent error:", err);
     const message = err instanceof Error ? err.message : String(err);
     return { ok: false, error: `No se pudo crear el evento: ${message}` };
+  }
+
+  // Si es para hoy y el digest de las 8am ya pasó, avisa en el momento (ver
+  // notifyLateCalendarEvents). Un fallo del mail no deshace el evento: ya
+  // quedó guardado, solo se loguea.
+  try {
+    await notifyLateCalendarEvents(createdIds);
+  } catch (err) {
+    console.error("createCalendarEvent: aviso inmediato falló:", err);
   }
 
   revalidatePath("/calendario");
@@ -157,9 +169,14 @@ export async function updateCalendarEvent(eventId: string, formData: FormData) {
   }
 
   const { startsAt, endsAt } = resolveRange(parsed.data);
+  let dateChanged = false;
 
   try {
     await connectDB();
+    const previous = await CalendarEvent.findOne({ _id: eventId, user: session.user.id })
+      .select("startsAt")
+      .lean();
+    dateChanged = !!previous && previous.startsAt.getTime() !== startsAt.getTime();
     // Filtramos por user acá también: si el id es de un evento de otro
     // usuario, no encuentra nada y no pasa nada (mismo criterio que Notas).
     await CalendarEvent.findOneAndUpdate(
@@ -171,12 +188,24 @@ export async function updateCalendarEvent(eventId: string, formData: FormData) {
         endsAt,
         allDay: parsed.data.allDay,
         color: parsed.data.color,
+        // 2026-12-02: si cambió la fecha/hora, el aviso vuelve a quedar
+        // pendiente. Antes un evento ya avisado y después movido a otro
+        // día quedaba con sent=true y nunca se volvía a avisar.
+        ...(dateChanged ? { sent: false } : {}),
       }
     );
   } catch (err) {
     console.error("updateCalendarEvent error:", err);
     const message = err instanceof Error ? err.message : String(err);
     return { ok: false, error: `No se pudo editar el evento: ${message}` };
+  }
+
+  if (dateChanged) {
+    try {
+      await notifyLateCalendarEvents([eventId]);
+    } catch (err) {
+      console.error("updateCalendarEvent: aviso inmediato falló:", err);
+    }
   }
 
   revalidatePath("/calendario");
@@ -200,4 +229,4 @@ export async function deleteCalendarEvent(eventId: string) {
 
   revalidatePath("/calendario");
   return { ok: true };
-}
+}
