@@ -54,6 +54,7 @@ import {
   BadgeDollarSign,
   Megaphone,
   Settings,
+  Workflow,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -210,6 +211,18 @@ const navItems: NavItem[] = [
     icon: Megaphone,
     roles: ["OWNER", "ACCOUNTANT"],
     moduleKey: "marketing",
+    section: "PROYECTOS",
+  },
+  // Mapa de Procesos (2026-12-02) — editor de mapas de procesos/flujos de
+  // trabajo, portado del HTML suelto de ITELSA. Datos compartidos en Mongo
+  // (ver models/ProcesosMapa.ts). Solo Ariel, Candelaria, Rubén y Sofía
+  // (scripts/ocultar-procesos.ts).
+  {
+    href: "/procesos",
+    label: "Mapa de Procesos",
+    icon: Workflow,
+    roles: ["OWNER", "ACCOUNTANT"],
+    moduleKey: "procesos",
     section: "PROYECTOS",
   },
   { href: "/clientes", label: "Clientes", icon: Building2, roles: ["OWNER", "ACCOUNTANT"], moduleKey: "clientes", section: "COMERCIAL" },

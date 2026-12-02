@@ -56,6 +56,8 @@ export const RESTRICTABLE_MODULES = [
   "compras",
   // 2026-12-02: Calendario de Vacaciones (sección FINANZAS).
   "vacaciones",
+  // 2026-12-02: Mapa de Procesos (sección PROYECTOS).
+  "procesos",
 ] as const;
 export type RestrictableModule = (typeof RESTRICTABLE_MODULES)[number];
 

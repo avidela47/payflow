@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>Borrador — Luminarias / Componentes / Recetas</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, Arial, sans-serif; background:#0f172a; color:#e2e8f0; margin:0; }
+  header { padding:14px 20px; background:#1e293b; border-bottom:1px solid #334155; display:flex; align-items:center; gap:16px; }
+  header h1 { font-size:16px; margin:0; font-weight:600; }
+  header .badge { font-size:11px; color:#94a3b8; }
+  nav { display:flex; gap:4px; padding:10px 20px 0; background:#0f172a; }
+  nav button { background:#1e293b; border:1px solid #334155; color:#cbd5e1; padding:8px 16px; border-radius:8px 8px 0 0; cursor:pointer; font-size:13px; }
+  nav button.active { background:#0f172a; border-bottom-color:#0f172a; color:#fff; font-weight:600; border-color:#475569; }
+  main { padding:20px; max-width:1200px; margin:0 auto; }
+  .panel { display:none; }
+  .panel.active { display:block; }
+  .toolbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
+  .toolbar h2 { font-size:18px; margin:0; }
+  button.primary { background:#2563eb; color:#fff; border:none; padding:8px 14px; border-radius:6px; cursor:pointer; font-size:13px; }
+  button.primary:hover { background:#1d4ed8; }
+  table { width:100%; border-collapse:collapse; background:#1e293b; border-radius:8px; overflow:hidden; font-size:13px; }
+  th, td { padding:8px 10px; text-align:left; border-bottom:1px solid #334155; }
+  th { background:#334155; font-weight:600; color:#cbd5e1; }
+  tr:hover { background:#24324a; }
+  td.num { text-align:right; font-variant-numeric: tabular-nums; }
+  .acciones button { background:none; border:none; cursor:pointer; color:#60a5fa; font-size:12px; margin-right:8px; }
+  .acciones button.del { color:#f87171; }
+  .modal-bg { display:none; position:fixed; inset:0; background:rgba(0,0,0,.6); align-items:center; justify-content:center; z-index:50; }
+  .modal-bg.show { display:flex; }
+  .modal { background:#1e293b; border:1px solid #334155; border-radius:10px; padding:20px; width:480px; max-width:92vw; max-height:88vh; overflow:auto; }
+  .modal h3 { margin-top:0; }
+  .campo { margin-bottom:10px; }
+  .campo label { display:block; font-size:12px; color:#94a3b8; margin-bottom:3px; }
+  .campo input, .campo select, .campo textarea { width:100%; background:#0f172a; border:1px solid #334155; color:#e2e8f0; padding:7px 9px; border-radius:6px; font-size:13px; }
+  .fila2 { display:flex; gap:10px; }
+  .fila2 > .campo { flex:1; }
+  .modal-botones { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
+  button.secundario { background:#334155; color:#e2e8f0; border:none; padding:8px 14px; border-radius:6px; cursor:pointer; font-size:13px; }
+  .error { color:#f87171; font-size:12px; margin-top:6px; }
+  .comp-row { display:flex; gap:6px; margin-bottom:6px; align-items:center; }
+  .comp-row select { flex:3; }
+  .comp-row input { flex:1; }
+  .comp-row button { flex:0; background:#334155; border:none; color:#f87171; border-radius:6px; padding:6px 10px; cursor:pointer; }
+  .vacio { color:#64748b; font-size:13px; padding:20px; text-align:center; }
+  .badge-origen { font-size:11px; padding:2px 7px; border-radius:10px; }
+  .o-FABRICADA { background:#14532d; color:#86efac; }
+  .o-IMPORTADA { background:#1e3a8a; color:#93c5fd; }
+  .o-NACIONAL { background:#78350f; color:#fcd34d; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Borrador — Luminarias / Componentes / Recetas</h1>
+  <span class="badge">herramienta de carga, no es PayFlow — base aparte</span>
+</header>
+<nav>
+  <button data-tab="luminarias" class="active">Luminarias</button>
+  <button data-tab="componentes">Componentes</button>
+  <button data-tab="recetas">Recetas</button>
+</nav>
+<main>
+
+  <section id="panel-luminarias" class="panel active">
+    <div class="toolbar"><h2>Luminarias</h2><button class="primary" onclick="abrirLuminaria()">+ Nueva luminaria</button></div>
+    <table><thead><tr>
+      <th>Código</th><th>Descripción</th><th>Origen</th><th class="num">Stock</th><th class="num">Mín.</th><th class="num">Precio</th><th>Receta</th><th></th>
+    </tr></thead><tbody id="tbody-luminarias"></tbody></table>
+  </section>
+
+  <section id="panel-componentes" class="panel">
+    <div class="toolbar"><h2>Componentes</h2><button class="primary" onclick="abrirComponente()">+ Nuevo componente</button></div>
+    <table><thead><tr>
+      <th>Código</th><th>Descripción</th><th>Unidad</th><th class="num">Stock</th><th class="num">Mín.</th><th class="num">Precio</th><th>Ubicación</th><th></th>
+    </tr></thead><tbody id="tbody-componentes"></tbody></table>
+  </section>
+
+  <section id="panel-recetas" class="panel">
+    <div class="toolbar"><h2>Recetas (BOM)</h2><button class="primary" onclick="abrirReceta()">+ Nueva receta</button></div>
+    <table><thead><tr>
+      <th>Código</th><th>Nombre</th><th>Activa</th><th>Componentes</th><th></th>
+    </tr></thead><tbody id="tbody-recetas"></tbody></table>
+  </section>
+
+</main>
+
+<!-- Modal Luminaria -->
+<div class="modal-bg" id="modal-luminaria">
+  <div class="modal">
+    <h3 id="lum-titulo">Nueva luminaria</h3>
+    <input type="hidden" id="lum-id" />
+    <div class="fila2">
+      <div class="campo"><label>Código *</label><input id="lum-codigo" /></div>
+      <div class="campo"><label>Origen *</label>
+        <select id="lum-origen"><option value="FABRICADA">Fabricada</option><option value="NACIONAL">Nacional</option><option value="IMPORTADA">Importada</option></select>
+      </div>
+    </div>
+    <div class="campo"><label>Descripción *</label><input id="lum-descripcion" /></div>
+    <div class="fila2">
+      <div class="campo"><label>Stock actual</label><input id="lum-stockActual" type="number" value="0" /></div>
+      <div class="campo"><label>Stock mínimo</label><input id="lum-stockMinimo" type="number" value="0" /></div>
+      <div class="campo"><label>Precio</label><input id="lum-precio" type="number" value="0" /></div>
+    </div>
+    <div class="campo"><label>Proveedor</label><input id="lum-proveedor" /></div>
+    <div class="campo"><label>Notas</label><textarea id="lum-notas" rows="2"></textarea></div>
+    <div class="campo"><label><input type="checkbox" id="lum-tieneReceta" style="width:auto;display:inline-block;margin-right:6px;" />Tiene receta (se fabrica con BOM)</label></div>
+    <div class="error" id="lum-error"></div>
+    <div class="modal-botones">
+      <button class="secundario" onclick="cerrarModal('modal-luminaria')">Cancelar</button>
+      <button class="primary" onclick="guardarLuminaria()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Componente -->
+<div class="modal-bg" id="modal-componente">
+  <div class="modal">
+    <h3 id="comp-titulo">Nuevo componente</h3>
+    <input type="hidden" id="comp-id" />
+    <div class="fila2">
+      <div class="campo"><label>Código *</label><input id="comp-codigo" /></div>
+      <div class="campo"><label>Unidad</label>
+        <select id="comp-unidad"></select>
+      </div>
+    </div>
+    <div class="campo"><label>Descripción *</label><input id="comp-descripcion" /></div>
+    <div class="fila2">
+      <div class="campo"><label>Stock actual</label><input id="comp-stockActual" type="number" value="0" /></div>
+      <div class="campo"><label>Stock mínimo</label><input id="comp-stockMinimo" type="number" value="0" /></div>
+      <div class="campo"><label>Precio</label><input id="comp-precio" type="number" value="0" /></div>
+    </div>
+    <div class="fila2">
+      <div class="campo"><label>Proveedor</label><input id="comp-proveedor" /></div>
+      <div class="campo"><label>Ubicación</label><input id="comp-ubicacion" /></div>
+    </div>
+    <div class="campo"><label>Notas</label><textarea id="comp-notas" rows="2"></textarea></div>
+    <div class="error" id="comp-error"></div>
+    <div class="modal-botones">
+      <button class="secundario" onclick="cerrarModal('modal-componente')">Cancelar</button>
+      <button class="primary" onclick="guardarComponente()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Receta -->
+<div class="modal-bg" id="modal-receta">
+  <div class="modal" style="width:600px;">
+    <h3 id="rec-titulo">Nueva receta</h3>
+    <input type="hidden" id="rec-id" />
+    <div class="fila2">
+      <div class="campo"><label>Código * (igual al de la luminaria fabricada)</label><input id="rec-codigo" /></div>
+      <div class="campo"><label>Activa</label>
+        <select id="rec-activa"><option value="true">Sí</option><option value="false">No</option></select>
+      </div>
+    </div>
+    <div class="campo"><label>Nombre *</label><input id="rec-nombre" /></div>
+    <div class="campo">
+      <label>Componentes</label>
+      <div id="rec-componentes-lista"></div>
+      <button class="secundario" onclick="agregarFilaComponente()" style="margin-top:4px;">+ Agregar componente</button>
+    </div>
+    <div class="campo"><label>Notas</label><textarea id="rec-notas" rows="2"></textarea></div>
+    <div class="error" id="rec-error"></div>
+    <div class="modal-botones">
+      <button class="secundario" onclick="cerrarModal('modal-receta')">Cancelar</button>
+      <button class="primary" onclick="guardarReceta()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
