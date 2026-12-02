@@ -24,7 +24,10 @@ function getTransporter() {
 
 export async function sendMail(opts: { to: string; subject: string; text: string; html: string }) {
   const transporter = getTransporter();
-  const from = process.env.SMTP_USER;
+  // 2026-12-02: con nombre visible "PayFlow" para que en la bandeja se lea
+  // "PayFlow" y no "admin@itelsasas.com" (el remitente real sigue siendo la
+  // casilla SMTP — Hostinger no deja mandar desde otra dirección).
+  const from = { name: process.env.SMTP_FROM_NAME || "PayFlow", address: process.env.SMTP_USER as string };
 
   await transporter.sendMail({
     from,
