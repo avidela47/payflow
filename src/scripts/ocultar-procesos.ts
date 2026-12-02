@@ -3,15 +3,15 @@ import { connectDB } from "@/lib/db";
 import { User } from "@/models/User";
 
 // 2026-12-02, Ariel: el Mapa de Procesos (sección PROYECTOS) lo ven solo
-// Ariel, Candelaria, Rubén y Sofía. Como restrictedModules es una lista de
+// Ariel, Candelaria, Rubén, Sofía y (desde el mismo día) Florencia. Como restrictedModules es una lista de
 // BLOQUEO (ver User.ts), un moduleKey nuevo queda visible para todos hasta
 // que se lo agreguemos a cada usuario que NO debe verlo. Este script lo
-// agrega a todos menos a esos cuatro (y se lo saca a ellos si lo tuvieran).
+// agrega a todos menos a esos cinco (y se lo saca a ellos si lo tuvieran).
 //   npx tsx src/scripts/ocultar-procesos.ts           → solo informa
 //   npx tsx src/scripts/ocultar-procesos.ts --apply   → aplica
 
 const MODULO = "procesos";
-const CON_ACCESO = ["ariel", "candelaria", "ruben", "sofia"];
+const CON_ACCESO = ["ariel", "candelaria", "ruben", "sofia", "florencia"];
 
 async function main() {
   const apply = process.argv.includes("--apply");

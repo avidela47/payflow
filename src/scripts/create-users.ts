@@ -44,10 +44,9 @@ const ACCESS_GROUPS: Record<string, RestrictableModule[]> = {
   comercialPlanta: ["presupuestos", "ordenes", "reparaciones", "remitos", "despachos", "recibos"],
   vales: ["vales"],
   // 2026-12-02: Mapa de Procesos va en PROYECTOS pero como grupo aparte, no
-  // dentro de "proyectos": lo ven solo Ariel, Candelaria, Rubén y Sofía, y
-  // Francisco/Melina tienen el grupo "proyectos". Ojo: los fullAccess
-  // (Florencia incluida) lo recuperan si se vuelve a correr este script —
-  // después correr scripts/ocultar-procesos.ts --apply.
+  // dentro de "proyectos": lo ven solo Ariel, Candelaria, Rubén, Florencia
+  // y Sofía (los fullAccess lo tienen por ser fullAccess), y Francisco/
+  // Melina tienen el grupo "proyectos".
   procesos: ["procesos"],
 };
 
