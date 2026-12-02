@@ -37,7 +37,7 @@ const ACCESS_GROUPS: Record<string, RestrictableModule[]> = {
   // restringibles (antes no tenían moduleKey y eran siempre visibles) —
   // Ariel pidió poder sacarle este acceso a usuarios puntuales.
   comercial: ["clientes", "proveedores", "ventas", "compras"],
-  finanzas: ["empleados", "sueldos", "costos-fijos", "pagos", "cheques", "caja-chica", "viaticos", "licitaciones"],
+  finanzas: ["empleados", "sueldos", "costos-fijos", "pagos", "cheques", "caja-chica", "viaticos", "licitaciones", "vacaciones"],
   utilidades: ["vault"], // Agenda/Calendario/Notas: sin moduleKey, siempre visibles
   produccion: ["componentes", "recetas", "fabricar", "movimientos-componentes", "proyectos"],
   stock: ["sensores", "luminarias", "herramientas", "materiales"],

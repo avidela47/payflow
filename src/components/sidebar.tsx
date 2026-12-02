@@ -14,6 +14,7 @@ import {
   Landmark,
   CalendarClock,
   CalendarDays,
+  CalendarRange,
   FileBarChart,
   KeyRound,
   StickyNote,
@@ -277,6 +278,15 @@ const navItems: NavItem[] = [
     icon: Gavel,
     roles: ["OWNER", "ACCOUNTANT"],
     moduleKey: "licitaciones",
+    section: "FINANZAS",
+  },
+  {
+    // 2026-12-02, pedido de Ariel: quién está de vacaciones cada día.
+    href: "/vacaciones",
+    label: "Calendario Vacaciones",
+    icon: CalendarRange,
+    roles: ["OWNER", "ACCOUNTANT"],
+    moduleKey: "vacaciones",
     section: "FINANZAS",
   },
   { href: "/agenda", label: "Agenda", icon: CalendarClock, roles: ["OWNER", "ACCOUNTANT"], section: "UTILIDADES" },
