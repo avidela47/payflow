@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Printer, X } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -158,6 +158,15 @@ export function VacacionesClient({ items, empleados }: { items: VacacionItem[]; 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-sm font-medium capitalize">{rango}</span>
           <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                window.open(`/imprimir/vacaciones?desde=${inicio.y}-${inicio.m + 1}&meses=${MESES_VISIBLES}`, "_blank")
+              }
+            >
+              <Printer className="h-4 w-4" /> Imprimir
+            </Button>
             <Button variant="outline" size="sm" onClick={() => setInicio(inicioTemporada())}>
               Verano
             </Button>
