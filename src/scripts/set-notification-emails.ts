@@ -24,6 +24,8 @@ const MAPEO: { username: string; notificationEmail: string }[] = [
   { username: "ruben", notificationEmail: "rpozzo@itelsasas.com" },
   { username: "candelaria", notificationEmail: "mcsotgiu@itelsasas.com" },
   { username: "sofia", notificationEmail: "comunicacion.mkt@itelsasas.com" },
+  // 2026-12-03: ingenieria@ es un alias de la casilla arquitectura@ en Hostinger.
+  { username: "francisco", notificationEmail: "ingenieria@itelsasas.com" },
 ];
 
 async function main() {
