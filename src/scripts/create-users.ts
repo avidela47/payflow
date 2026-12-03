@@ -24,6 +24,7 @@ const ACCESS_GROUPS: Record<string, RestrictableModule[]> = {
   // moduleKey — queda como grupo aparte, no incluido en ningún otro.
   reportes: ["reportes"],
   proyectos: [
+    "control",
     "weeklys",
     "pipeline",
     "computos",

@@ -61,6 +61,7 @@ import {
   Cog,
   Boxes,
   Handshake,
+  Activity,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -139,6 +140,17 @@ const navItems: NavItem[] = [
   // Colección Firestore propia "weeklys", sin relación con "projects".
   // Primera pestaña del tablero original (DEPTS), por eso va primera acá
   // también dentro de PROYECTOS.
+  // Control en vivo — seguimiento por etapas de cada proyecto (ingeniería,
+  // compras, producción, obra...). Datos en la Firestore del tablero
+  // (ctlProyectos/ctlObras/ctlAdjuntos); clientes y empleados de PayFlow.
+  {
+    href: "/control",
+    label: "Control en vivo",
+    icon: Activity,
+    roles: ["OWNER", "ACCOUNTANT"],
+    moduleKey: "control",
+    section: "PROYECTOS",
+  },
   {
     href: "/weeklys",
     label: "Weeklys",

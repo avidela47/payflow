@@ -18,6 +18,7 @@ import { dbProyectos } from "@/lib/firebase-proyectos";
 import { TEAM, PROYECTO_COLORS } from "@/lib/proyectos-team";
 import { notificarProyectoNuevo, notificarEstadoFinal } from "@/lib/proyectos-notify";
 import { logActivity } from "@/lib/proyectos-activity";
+import { crearControlDesdeProyecto } from "@/lib/control-en-vivo";
 import { useQuienSos, QuienSos } from "./quien-sos";
 import { Cronograma } from "./cronograma";
 import { InfoUtil } from "./info-util";
@@ -195,6 +196,14 @@ function ProyectoForm({
       await setDoc(ref, data);
       notificarProyectoNuevo(data, quienSos);
       logActivity("creo el proyecto", data.name, quienSos);
+      // Todo proyecto nuevo del Pipeline entra solo a Control en vivo, en
+      // "Ingreso / Ingeniería". Si falla (p.ej. reglas de Firestore) no
+      // frena la creación del proyecto.
+      if (section === "pipeline") {
+        crearControlDesdeProyecto(data, quienSos).catch((err) =>
+          console.error("Control en vivo: no se pudo crear la ficha", err)
+        );
+      }
       toast.success("Proyecto creado.");
       onDone();
     } catch (err) {
