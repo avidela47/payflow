@@ -55,9 +55,29 @@ import {
   Megaphone,
   Settings,
   Workflow,
+  Briefcase,
+  Store,
+  PiggyBank,
+  LayoutGrid,
+  Cog,
+  Boxes,
+  Handshake,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+// Ícono de cada encabezado de sección (2026-12-03, pedido de Ariel), a
+// propósito distintos a los de los módulos de adentro para no repetir.
+// Una sección nueva sin ícono acá se muestra igual, solo con el texto.
+const SECTION_ICONS: Record<string, LucideIcon> = {
+  PROYECTOS: Briefcase,
+  COMERCIAL: Store,
+  FINANZAS: PiggyBank,
+  UTILIDADES: LayoutGrid,
+  "PRODUCCIÓN": Cog,
+  STOCK: Boxes,
+  "COMERCIAL PLANTA": Handshake,
+};
 
 // moduleKey ausente = módulo que no se puede restringir por usuario (solo
 // por rol) — Dashboard, Clientes, Proveedores, Ventas, Compras, Agenda,
@@ -622,7 +642,13 @@ export function Sidebar({
                       onClick={() => toggleSection(item.section!, expandidaPorDefault)}
                       className="mb-1 mt-4 flex w-full items-center justify-between px-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground first:mt-1"
                     >
-                      {item.section}
+                      <span className="flex items-center gap-2">
+                        {(() => {
+                          const SectionIcon = SECTION_ICONS[item.section!];
+                          return SectionIcon ? <SectionIcon className="h-3.5 w-3.5 text-primary" /> : null;
+                        })()}
+                        {item.section}
+                      </span>
                       {colapsada ? (
                         <ChevronRight className="h-3 w-3" />
                       ) : (
