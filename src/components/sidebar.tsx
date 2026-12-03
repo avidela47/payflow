@@ -53,7 +53,6 @@ import {
   Calculator,
   BadgeDollarSign,
   Megaphone,
-  Settings,
   Workflow,
   Briefcase,
   Store,
@@ -122,10 +121,13 @@ type NavItem = {
 // original de la app), planta (lo que se fue sumando con la fusión).
 const navItems: NavItem[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard, roles: ["OWNER", "ACCOUNTANT"] },
-  // Solo OWNER — ajuste global (piso de stock de fábrica, ver
-  // /configuracion/page.tsx), no un módulo restringible por usuario.
-  // 2026-12-01, pedido de Ariel.
-  { href: "/configuracion", label: "Configuración", icon: Settings, roles: ["OWNER"] },
+  // Configuración (piso de stock de fábrica, solo OWNER, ver
+  // /configuracion/page.tsx; pedido de Ariel 2026-12-01). OCULTA del menú
+  // desde 2026-12-03 a pedido de Ariel ("ahora no lo necesito"): la
+  // pantalla sigue existiendo en /configuracion y el piso guardado sigue
+  // aplicándose. Para volver a mostrarla, descomentar la línea y volver a
+  // importar Settings de lucide-react.
+  // { href: "/configuracion", label: "Configuración", icon: Settings, roles: ["OWNER"] },
   {
     href: "/reportes",
     label: "Reportes",
