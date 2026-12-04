@@ -59,6 +59,7 @@ export type SaleItem = {
   }[];
   subtotal?: number;
   ivaPorcentaje?: number;
+  stockDescontado?: boolean;
 };
 
 const PAYMENT_METHODS = ["Efectivo", "Transferencia", "Cheque", "Cuenta corriente", "Tarjeta", "Otro"];
@@ -112,10 +113,12 @@ export function VentasClient({
   clients,
   sales,
   stock,
+  descuentaStock,
 }: {
   clients: ClientOption[];
   sales: SaleItem[];
   stock: StockOption[];
+  descuentaStock: boolean;
 }) {
   const router = useRouter();
 
@@ -525,6 +528,7 @@ export function VentasClient({
             currency={currency}
             ivaPorcentaje={ivaPct}
             onIvaChange={setIvaPct}
+            descuentaStock={descuentaStock}
           />
 
           {currency === "USD" && createPreviewAmount > 0 && (
@@ -939,6 +943,7 @@ export function VentasClient({
               ivaPorcentaje={editIvaPct}
               onIvaChange={setEditIvaPct}
               stockYaDescontado={editYaDescontado}
+              descuentaStock={editing.stockDescontado === true}
             />
             {editCurrency === "USD" && editItemsTotal != null && editPreviewAmount > 0 && (
               <p className="text-sm text-muted-foreground">Equivale a {formatCurrency(editPreviewAmount)}</p>
@@ -1123,7 +1128,8 @@ export function VentasClient({
               ¿Seguro que querés borrar la venta a{" "}
               <span className="font-medium text-foreground">{confirmTarget.clientName}</span> del{" "}
               {formatDate(confirmTarget.saleDateISO)}? No se puede deshacer.
-              {confirmTarget.items?.some((it) => it.sensorFuenteId) &&
+              {confirmTarget.stockDescontado &&
+                confirmTarget.items?.some((it) => it.sensorFuenteId) &&
                 " Lo que descontó de Sensores y fuentes vuelve al stock."}
             </p>
             <div className="flex justify-end gap-2">

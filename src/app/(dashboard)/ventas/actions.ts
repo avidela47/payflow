@@ -7,7 +7,7 @@ import { connectDB } from "@/lib/db";
 import { Sale, type ISaleItem } from "@/models/Sale";
 import { SensorFuente } from "@/models/SensorFuente";
 import { getSession } from "@/lib/auth";
-import { ivaDentroDe, round2, subtotalItems, totalConIva } from "@/lib/venta-items";
+import { descontarStockActivo, ivaDentroDe, round2, subtotalItems, totalConIva } from "@/lib/venta-items";
 
 const itemSchema = z.object({
   sensorFuenteId: z.string().optional(),
@@ -214,6 +214,7 @@ export async function createSale(formData: FormData) {
 
   let stockTocado = false;
   let id: string;
+  const descuenta = descontarStockActivo();
   try {
     await connectDB();
     const sale = await Sale.create({
@@ -235,6 +236,7 @@ export async function createSale(formData: FormData) {
       items: resolved.items.length > 0 ? resolved.items : undefined,
       subtotal: resolved.subtotal,
       ivaPorcentaje: parsed.data.ivaPorcentaje,
+      stockDescontado: descuenta,
       ...(parsed.data.channel === "MERCADO_LIBRE"
         ? {
             mlCommission: parsed.data.mlCommission,
@@ -249,7 +251,7 @@ export async function createSale(formData: FormData) {
           }),
     });
     id = sale._id.toString();
-    stockTocado = await ajustarStock(undefined, resolved.items);
+    if (descuenta) stockTocado = await ajustarStock(undefined, resolved.items);
   } catch (err) {
     console.error("createSale error:", err);
     const message = err instanceof Error ? err.message : String(err);
@@ -341,7 +343,8 @@ export async function updateSale(saleId: string, formData: FormData) {
       $set: setFields,
       $unset: unsetFields,
     });
-    stockTocado = await ajustarStock(anterior.items, resolved.items);
+    // Solo las ventas que descontaron al crearse ajustan stock al editarse.
+    if (anterior.stockDescontado) stockTocado = await ajustarStock(anterior.items, resolved.items);
   } catch (err) {
     console.error("updateSale error:", err);
     const message = err instanceof Error ? err.message : String(err);
@@ -387,7 +390,7 @@ export async function deleteSale(saleId: string) {
     await connectDB();
     const borrada = await Sale.findByIdAndDelete(saleId).lean();
     // Devuelve al stock lo que la venta había descontado.
-    if (borrada) stockTocado = await ajustarStock(borrada.items, undefined);
+    if (borrada?.stockDescontado) stockTocado = await ajustarStock(borrada.items, undefined);
   } catch (err) {
     console.error("deleteSale error:", err);
     const message = err instanceof Error ? err.message : String(err);

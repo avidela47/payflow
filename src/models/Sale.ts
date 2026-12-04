@@ -47,6 +47,9 @@ export interface ISale {
   items?: ISaleItem[];
   subtotal?: number;
   ivaPorcentaje?: number;
+  // true solo si al crearse descontó de Sensores y fuentes (interruptor
+  // VENTAS_DESCONTAR_STOCK prendido). Si es false/ausente, nunca toca stock.
+  stockDescontado?: boolean;
   createdAt: Date;
 }
 
@@ -87,6 +90,7 @@ const SaleSchema = new Schema<ISale>({
   items: { type: [SaleItemSchema], default: undefined },
   subtotal: Number,
   ivaPorcentaje: Number,
+  stockDescontado: Boolean,
   createdAt: { type: Date, default: Date.now },
 });
 

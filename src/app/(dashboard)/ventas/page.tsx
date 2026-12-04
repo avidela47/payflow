@@ -3,6 +3,7 @@ import { requireModuleAccess } from "@/lib/auth";
 import { Client } from "@/models/Client";
 import { Sale } from "@/models/Sale";
 import { SensorFuente } from "@/models/SensorFuente";
+import { descontarStockActivo } from "@/lib/venta-items";
 import { VentasClient, type SaleItem } from "./ventas-client";
 
 export default async function VentasPage() {
@@ -60,6 +61,7 @@ export default async function VentasPage() {
       })),
       subtotal: sale.subtotal,
       ivaPorcentaje: sale.ivaPorcentaje,
+      stockDescontado: sale.stockDescontado === true,
     };
   });
 
@@ -75,6 +77,7 @@ export default async function VentasPage() {
       <VentasClient
         clients={clients.map((c) => ({ id: c._id.toString(), nombre: c.nombre }))}
         sales={saleItems}
+        descuentaStock={descontarStockActivo()}
         stock={sensores.map((s) => ({
           id: s._id.toString(),
           codigo: s.codigo,

@@ -7,6 +7,17 @@
 // puede venir de Stock → Sensores y fuentes (`sensorFuenteId`, descuenta
 // stock) o ser libre (sin id, no toca stock). Luminarias no descuentan.
 
+// Interruptor del descuento de stock (2026-12-04): Ariel primero carga
+// ventas viejas cuyo stock ya está descontado a mano, así que arranca
+// APAGADO. Se prende poniendo VENTAS_DESCONTAR_STOCK=1 en el .env del VPS y
+// reiniciando con `pm2 restart payflow --update-env` (no hace falta build).
+// Cada venta guarda en `stockDescontado` si descontó o no al crearse: las
+// cargadas con el interruptor apagado nunca tocan stock, ni al editarlas ni
+// al borrarlas, aunque después se prenda.
+export function descontarStockActivo(): boolean {
+  return process.env.VENTAS_DESCONTAR_STOCK === "1";
+}
+
 export type VentaItemInput = {
   sensorFuenteId?: string;
   codigo: string;
