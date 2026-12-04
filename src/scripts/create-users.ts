@@ -105,13 +105,8 @@ const USERS_TO_CREATE: UserToCreate[] = [
     // Notas no tienen moduleKey y ya se ven siempre).
     allowedGroups: ["proyectos", "utilidades"],
   },
-  {
-    name: "Melina",
-    email: "melina",
-    password: "melina2026$",
-    role: "ACCOUNTANT",
-    allowedGroups: ["proyectos", "utilidades"],
-  },
+  // 2026-12-04, Ariel: Melina dada de baja (ver quitar-acceso-meli.ts). Se
+  // sacó de esta lista porque el upsert la volvía a dejar active:true.
   {
     name: "Lionel",
     email: "lionel",

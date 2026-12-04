@@ -47,6 +47,22 @@ export const authOptions: NextAuthOptions = {
         token.restrictedModules = user.restrictedModules;
         token.employeeId = user.employeeId;
         token.foto = user.foto;
+        token.checkedAt = Date.now();
+        return token;
+      }
+      // 2026-12-04, Ariel (baja de Melina): la sesión es JWT y antes nunca
+      // volvía a mirar la base — una cuenta desactivada seguía entrando hasta
+      // que vencía el token (30 días). Ahora, cada 5 min como máximo, se
+      // relee el usuario: si no existe o está inactivo, tirar acá hace que
+      // NextAuth borre la cookie y la sesión quede vacía (→ /login). De paso
+      // se refrescan restrictedModules, así un cambio de permisos toma efecto
+      // sin tener que volver a loguearse.
+      if (!token.checkedAt || Date.now() - token.checkedAt > 5 * 60 * 1000) {
+        await connectDB();
+        const fresh = await User.findById(token.id).select("active restrictedModules").lean();
+        if (!fresh || !fresh.active) throw new Error("Usuario inactivo o inexistente");
+        token.restrictedModules = fresh.restrictedModules ?? [];
+        token.checkedAt = Date.now();
       }
       return token;
     },

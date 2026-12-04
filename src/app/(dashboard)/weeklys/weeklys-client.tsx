@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { TEAM } from "@/lib/proyectos-team";
+import { TEAM, TEAM_ALL } from "@/lib/proyectos-team";
 import { logActivity } from "@/lib/proyectos-activity";
 import { notificarPrioridadAsignada, notificarPrioridadResuelta, checkearAlarmasWeeklys } from "@/lib/weeklys-notify";
 import {
@@ -43,7 +43,7 @@ function nid(prefix: string): string {
 }
 
 function wkName(id?: string): string {
-  return TEAM.find((m) => m.id === id)?.name ?? "";
+  return TEAM_ALL.find((m) => m.id === id)?.name ?? "";
 }
 
 async function wkSave(doc_: WeeklyDoc): Promise<void> {

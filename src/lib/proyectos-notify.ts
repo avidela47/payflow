@@ -14,7 +14,7 @@
 // (whitelist de orígenes permitidos en el dashboard de EmailJS), los envíos
 // desde payflow.itelsasas.com pueden fallar silenciosamente aunque el código
 // esté bien. Si no llegan los mails, revisar esa whitelist primero.
-import { TEAM, TEAM_EMAILS, EMAILJS_SERVICE, EMAILJS_TEMPLATE, EMAILJS_KEY } from "./proyectos-team";
+import { TEAM, TEAM_ALL, TEAM_EMAILS, EMAILJS_SERVICE, EMAILJS_TEMPLATE, EMAILJS_KEY } from "./proyectos-team";
 import type { ProyectoDoc } from "@/app/(dashboard)/pipeline/pipeline-client";
 
 const APP_URL = "https://payflow.itelsasas.com/pipeline";
@@ -63,7 +63,7 @@ export function currentUserName(quienSosId: string): string {
 
 function nombresDeIds(ids: string[]): string {
   return ids
-    .map((id) => TEAM.find((m) => m.id === id)?.name)
+    .map((id) => TEAM_ALL.find((m) => m.id === id)?.name)
     .filter(Boolean)
     .join(", ");
 }

@@ -12,14 +12,14 @@
 // Next.js, no un listener global de toda la app). Si nadie abre Weeklys en
 // todo el día, esas alarmas no se disparan ese día — se disparan la
 // próxima vez que alguien entre. Aceptado como costo conocido, no silencioso.
-import { TEAM, TEAM_EMAILS } from "./proyectos-team";
+import { TEAM_ALL, TEAM_EMAILS } from "./proyectos-team";
 import { sendToListAs, currentUserName, type EmailEvent } from "./proyectos-notify";
 import { fmtFecha, wkAddDays, wkPri, wkToday, WK_EST, type WeeklyItem } from "./weeklys";
 
 const SISTEMA = "Tablero ITELSA";
 
 function wkName(id: string | undefined): string {
-  return TEAM.find((m) => m.id === id)?.name ?? "";
+  return TEAM_ALL.find((m) => m.id === id)?.name ?? "";
 }
 
 function wkEmailsOf(ids: (string | undefined)[]): string[] {

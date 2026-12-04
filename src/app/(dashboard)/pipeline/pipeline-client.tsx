@@ -15,7 +15,7 @@ import {
   getDocs,
 } from "firebase/firestore";
 import { dbProyectos } from "@/lib/firebase-proyectos";
-import { TEAM, PROYECTO_COLORS } from "@/lib/proyectos-team";
+import { TEAM, TEAM_ALL, PROYECTO_COLORS } from "@/lib/proyectos-team";
 import { notificarProyectoNuevo, notificarEstadoFinal } from "@/lib/proyectos-notify";
 import { logActivity } from "@/lib/proyectos-activity";
 import { crearControlDesdeProyecto } from "@/lib/control-en-vivo";
@@ -290,7 +290,7 @@ function ProyectoForm({
 function miembrosNombres(ids: string[]): string {
   if (!ids || ids.length === 0) return "—";
   return ids
-    .map((id) => TEAM.find((m) => m.id === id)?.name)
+    .map((id) => TEAM_ALL.find((m) => m.id === id)?.name)
     .filter(Boolean)
     .join(", ");
 }

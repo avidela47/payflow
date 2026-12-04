@@ -11,9 +11,14 @@ export type TeamMember = {
   cls: string; // clase de color de avatar (av1..av7), ver proyectos.css
 };
 
-export const TEAM: TeamMember[] = [
+// Todos los que alguna vez estuvieron; `inactive` = dado de baja. Se conservan
+// para que el historial (tareas, weeklys, cómputos con ese id) siga mostrando
+// el nombre. Para elegir/asignar/notificar se usa TEAM, que trae solo activos.
+// 2026-12-04, Ariel: Meli (t2) dada de baja — sin acceso a PayFlow y fuera de
+// los selectores de Proyectos.
+export const TEAM_ALL: (TeamMember & { inactive?: true })[] = [
   { id: "t1", name: "Sofia", initials: "SO", cls: "av1" },
-  { id: "t2", name: "Meli", initials: "ME", cls: "av2" },
+  { id: "t2", name: "Meli", initials: "ME", cls: "av2", inactive: true },
   { id: "t3", name: "Fabio", initials: "FA", cls: "av3" },
   { id: "t4", name: "Ruben", initials: "RU", cls: "av4" },
   { id: "t5", name: "Cande", initials: "CN", cls: "av5" },
@@ -21,9 +26,10 @@ export const TEAM: TeamMember[] = [
   { id: "t7", name: "Flor", initials: "FL", cls: "av7" },
 ];
 
+export const TEAM: TeamMember[] = TEAM_ALL.filter((m) => !m.inactive);
+
 export const TEAM_EMAILS: Record<string, string> = {
   t1: "sofiagcastex@gmail.com",
-  t2: "arquitectura@itelsasas.com",
   t3: "Fabiopalencia9@hotmail.com",
   t4: "rpozzo@itelsasas.com",
   t5: "mcsotgiu@itelsasas.com",
@@ -48,7 +54,7 @@ export const EMAILJS_TEMPLATE = "template_2a3f9an";
 export const EMAILJS_KEY = "vxumSVBkPuWUz8sy8";
 
 export function teamMemberById(id: string): TeamMember | undefined {
-  return TEAM.find((m) => m.id === id);
+  return TEAM_ALL.find((m) => m.id === id);
 }
 
 // localStorage: identidad elegida en el selector "¿Quién sos?", igual que el

@@ -35,5 +35,7 @@ declare module "next-auth/jwt" {
     restrictedModules: RestrictableModule[];
     employeeId?: string;
     foto?: string;
+    // Última vez que el callback jwt releyó el usuario en la base (ms).
+    checkedAt?: number;
   }
 }
