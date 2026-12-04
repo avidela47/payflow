@@ -1,16 +1,70 @@
 import { redirect } from "next/navigation";
 import { getSession, requireModuleAccess } from "@/lib/auth";
-import { getSalesReport, currentPeriodString } from "@/lib/reports";
-import { formatCurrency } from "@/lib/utils";
+import { getSalesReport, currentPeriodString, type SalesReportDetailRow } from "@/lib/reports";
 import { COMPANY } from "@/lib/company";
 import { PrintButton } from "@/components/print-button";
+
+// Igual que /imprimir/reportes/sueldos y /gastos: fuera de (dashboard),
+// sin sidebar, pensada para Ctrl+P → Guardar como PDF.
+// 2026-12-04: rediseño para que entre en A4 (tablas compactas, comprobantes
+// apilados) y detalle de lo vendido debajo de cada venta + resumen de
+// productos del mes.
+
+type Moneda = "ARS" | "USD";
+
+function fmt(n: number, currency: Moneda = "ARS") {
+  const s = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
+  return currency === "USD" ? `U$D ${s}` : `$ ${s}`;
+}
+
+function fmtCant(n: number) {
+  return new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 }).format(n);
+}
+
+// "2026-12-04" → "04/12/26"
+function fmtFecha(iso?: string) {
+  if (!iso) return "—";
+  const [y, m, d] = iso.split("-");
+  return `${d}/${m}/${y.slice(2)}`;
+}
 
 function channelLabel(channel: "OFICINA" | "MERCADO_LIBRE"): string {
   return channel === "MERCADO_LIBRE" ? "Mercado Libre" : "Oficina";
 }
 
-// Igual que /imprimir/reportes/sueldos y /gastos: fuera de (dashboard),
-// sin sidebar, pensada para Ctrl+P → Guardar como PDF.
+function round2(n: number) {
+  return Math.round(n * 100) / 100;
+}
+
+type ProductoMes = { codigo: string; descripcion: string; currency: Moneda; cantidad: number; total: number; ventas: number };
+
+function productosDelMes(detail: SalesReportDetailRow[]): ProductoMes[] {
+  const map = new Map<string, ProductoMes>();
+  for (const sale of detail) {
+    for (const it of sale.items) {
+      const clave = `${(it.codigo || it.descripcion).toUpperCase()}|${sale.currency}`;
+      const prev = map.get(clave) ?? {
+        codigo: it.codigo,
+        descripcion: it.descripcion,
+        currency: sale.currency,
+        cantidad: 0,
+        total: 0,
+        ventas: 0,
+      };
+      prev.cantidad += it.cantidad;
+      prev.total += it.cantidad * it.precioUnitario;
+      prev.ventas += 1;
+      map.set(clave, prev);
+    }
+  }
+  return Array.from(map.values()).sort(
+    (a, b) => a.currency.localeCompare(b.currency) || (a.codigo || a.descripcion).localeCompare(b.codigo || b.descripcion),
+  );
+}
+
+const th = "px-2 py-1.5 font-semibold";
+const td = "px-2 py-1";
+
 export default async function ImprimirReporteVentasPage({
   searchParams,
 }: {
@@ -27,233 +81,290 @@ export default async function ImprimirReporteVentasPage({
   const emittedAt = new Intl.DateTimeFormat("es-AR", {
     dateStyle: "long",
     timeStyle: "short",
+    timeZone: "America/Argentina/Buenos_Aires",
   }).format(new Date());
 
-  const hasChannelData =
-    report.channelBreakdown.mercadoLibre.count > 0 || report.channelBreakdown.oficina.count > 0;
+  const ml = report.channelBreakdown.mercadoLibre;
+  const of = report.channelBreakdown.oficina;
+  const productos = productosDelMes(report.detail);
+  const totalesProductos = productos.reduce<Record<Moneda, number>>(
+    (acc, p) => ({ ...acc, [p.currency]: acc[p.currency] + p.total }),
+    { ARS: 0, USD: 0 },
+  );
+
+  const canales: { titulo: string; filas: [string, number, boolean?][] }[] = [];
+  if (ml.count > 0) {
+    canales.push({
+      titulo: `Mercado Libre (${ml.count})`,
+      filas: [
+        ["Bruto", ml.grossAmount],
+        ["− Comisión ML", ml.totalCommission],
+        ["− Envío", ml.totalShipping],
+        ["− Impuestos", ml.totalTaxes],
+        ["Precio neto real", ml.netAmount, true],
+      ],
+    });
+  }
+  if (of.count > 0) {
+    canales.push({
+      titulo: `Oficina (${of.count})`,
+      filas: [
+        ["Bruto", of.grossAmount],
+        ["− Ganancia", of.totalProfit],
+        ["− IIBB", of.totalIibb],
+        ["− IVA", of.totalIva],
+        ["− Otros", of.totalOther],
+        ["Costo neto", of.netCostAmount, true],
+      ],
+    });
+  }
 
   return (
-    <div className="mx-auto max-w-4xl bg-white p-8 text-black print:p-0">
+    <div className="mx-auto max-w-4xl bg-white p-8 text-black print:max-w-none print:p-0">
+      <style>{`@page { size: A4; margin: 12mm; } @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }`}</style>
       <div className="mb-4 flex justify-end print:hidden">
         <PrintButton />
       </div>
 
-      <header className="flex items-start justify-between border-b-2 border-primary pb-4">
+      <header className="flex items-start justify-between border-b-2 border-primary pb-3">
         <div className="flex items-center gap-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={COMPANY.logoUrl} alt={COMPANY.name} className="h-16 w-auto object-contain" />
-          <div>
-            <p className="text-xs text-gray-600">{COMPANY.address}</p>
-            <p className="text-xs text-gray-600">Tel: {COMPANY.phone}</p>
-            <p className="text-xs text-gray-600">CUIT: {COMPANY.cuit}</p>
-            <p className="text-xs text-gray-600">{COMPANY.taxStatus}</p>
+          <img src={COMPANY.logoUrl} alt={COMPANY.name} className="h-14 w-auto object-contain" />
+          <div className="text-[11px] leading-tight text-gray-600">
+            <p>{COMPANY.address}</p>
+            <p>Tel: {COMPANY.phone}</p>
+            <p>
+              CUIT: {COMPANY.cuit} · {COMPANY.taxStatus}
+            </p>
           </div>
         </div>
         <div className="text-right">
-          <p className="text-lg font-bold">REPORTE DE VENTAS</p>
+          <p className="text-lg font-bold leading-tight">REPORTE DE VENTAS</p>
           <p className="text-sm capitalize text-gray-700">{report.periodLabel}</p>
-          <p className="text-xs text-gray-500">Emitido: {emittedAt}</p>
+          <p className="text-[11px] text-gray-500">Emitido: {emittedAt}</p>
         </div>
       </header>
 
-      <section className="mt-6">
-        <p className="mb-2 text-sm font-semibold">Resumen del mes</p>
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="bg-gray-900 text-left text-white">
-              <th className="p-2">Total de ventas</th>
-              <th className="p-2 text-right">Cobradas</th>
-              <th className="p-2 text-right">Falta por cobrar</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr className="border-b border-gray-200">
-              <td className="p-2">
-                {formatCurrency(report.totalAmount)} ({report.totalCount})
-              </td>
-              <td className="p-2 text-right">
-                {formatCurrency(report.collectedAmount)} ({report.collectedCount})
-              </td>
-              <td className="p-2 text-right">
-                {formatCurrency(report.pendingAmount)} ({report.pendingCount})
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      {/* Resumen: tres tarjetas */}
+      <section className="mt-4 grid grid-cols-3 gap-3 text-sm">
+        {[
+          ["Total de ventas", report.totalAmount, report.totalCount],
+          ["Cobradas", report.collectedAmount, report.collectedCount],
+          ["Falta por cobrar", report.pendingAmount, report.pendingCount],
+        ].map(([k, monto, cant]) => (
+          <div key={k as string} className="rounded border border-gray-300 px-3 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">{k}</p>
+            <p className="whitespace-nowrap text-base font-bold tabular-nums">{fmt(monto as number)}</p>
+            <p className="text-[11px] text-gray-500">
+              {cant} {cant === 1 ? "venta" : "ventas"}
+            </p>
+          </div>
+        ))}
       </section>
 
-      <section className="mt-8">
-        <p className="mb-2 text-sm font-semibold">Formas de pago del mes</p>
-        <table className="w-full text-sm">
+      {/* Formas de pago + canales, lado a lado */}
+      <section className="mt-4 grid grid-cols-1 gap-3 text-xs sm:grid-cols-3 print:grid-cols-3">
+        <div className="break-inside-avoid">
+          <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-gray-500">Formas de pago</p>
+          <table className="w-full">
+            <tbody>
+              {report.byPaymentMethod.map((row) => (
+                <tr key={row.method} className="border-b border-gray-200">
+                  <td className={td}>
+                    {row.method} <span className="text-gray-500">({row.count})</span>
+                  </td>
+                  <td className={`${td} whitespace-nowrap text-right tabular-nums`}>{fmt(row.amount)}</td>
+                </tr>
+              ))}
+              {report.byPaymentMethod.length === 0 && (
+                <tr>
+                  <td className={`${td} text-gray-500`}>Sin ventas en el mes.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {canales.map((c) => (
+          <div key={c.titulo} className="break-inside-avoid">
+            <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-gray-500">{c.titulo}</p>
+            <table className="w-full">
+              <tbody>
+                {c.filas.map(([k, v, total]) => (
+                  <tr key={k} className={total ? "border-t-2 border-gray-900 font-bold" : "border-b border-gray-200"}>
+                    <td className={total ? td : `${td} text-gray-600`}>{k}</td>
+                    <td className={`${td} whitespace-nowrap text-right tabular-nums`}>{fmt(v)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
+      </section>
+
+      {/* Detalle cronológico */}
+      <section className="mt-5">
+        <p className="mb-1 text-sm font-semibold">Detalle cronológico</p>
+        <table className="w-full text-xs">
           <thead>
             <tr className="bg-gray-900 text-left text-white">
-              <th className="p-2">Forma de pago</th>
-              <th className="p-2 text-right">Cantidad</th>
-              <th className="p-2 text-right">Monto</th>
+              <th className={th}>Fecha</th>
+              <th className={th}>Cliente</th>
+              <th className={th}>Pago</th>
+              <th className={th}>Comprobantes</th>
+              <th className={`${th} text-right`}>Monto</th>
+              <th className={th}>Estado</th>
             </tr>
           </thead>
-          <tbody>
-            {report.byPaymentMethod.map((row) => (
-              <tr key={row.method} className="border-b border-gray-200">
-                <td className="p-2">{row.method}</td>
-                <td className="p-2 text-right">{row.count}</td>
-                <td className="p-2 text-right">{formatCurrency(row.amount)}</td>
-              </tr>
-            ))}
-            {report.byPaymentMethod.length === 0 && (
+          {report.detail.map((e) => {
+            const comprobantes = [
+              e.remitoNumber && `Rto ${e.remitoNumber}`,
+              e.invoiceNumber && `Fact ${e.invoiceNumber}`,
+              e.purchaseOrderNumber && `OC ${e.purchaseOrderNumber}`,
+            ].filter(Boolean) as string[];
+            const subtotal = round2(e.items.reduce((s, it) => s + it.cantidad * it.precioUnitario, 0));
+            return (
+              <tbody key={e.id} className="break-inside-avoid border-b border-gray-300">
+                <tr className="align-top">
+                  <td className={`${td} whitespace-nowrap`}>{fmtFecha(e.saleDateISO)}</td>
+                  <td className={td}>
+                    <p className="font-medium">{e.clientName}</p>
+                    <p className="text-[10px] text-gray-500">{channelLabel(e.channel)}</p>
+                  </td>
+                  <td className={td}>
+                    <p>{e.paymentMethod ?? "—"}</p>
+                    {e.expectedCollectionDateISO && (
+                      <p className="whitespace-nowrap text-[10px] text-gray-500">
+                        Cobro {fmtFecha(e.expectedCollectionDateISO)}
+                      </p>
+                    )}
+                  </td>
+                  <td className={`${td} text-[11px] leading-tight`}>
+                    {comprobantes.length ? comprobantes.map((c) => <p key={c} className="whitespace-nowrap">{c}</p>) : "—"}
+                  </td>
+                  <td className={`${td} whitespace-nowrap text-right font-semibold tabular-nums`}>
+                    {fmt(e.amount)}
+                    {e.currency === "USD" && e.usdAmount != null && (
+                      <p className="text-[10px] font-normal text-gray-500">{fmt(e.usdAmount, "USD")}</p>
+                    )}
+                  </td>
+                  <td className={td}>
+                    {e.collected ? (
+                      <span>
+                        Cobrada
+                        {e.collectedDateISO && (
+                          <span className="block whitespace-nowrap text-[10px] text-gray-500">
+                            {fmtFecha(e.collectedDateISO)}
+                          </span>
+                        )}
+                      </span>
+                    ) : (
+                      <span className="font-medium text-red-700">Pendiente</span>
+                    )}
+                  </td>
+                </tr>
+                {e.items.length > 0 && (
+                  <tr>
+                    <td />
+                    <td colSpan={5} className="px-2 pb-2 pt-0">
+                      <table className="w-full border border-gray-200 text-[11px]">
+                        <thead>
+                          <tr className="bg-gray-100 text-left text-gray-600">
+                            <th className="px-2 py-0.5 font-medium">Código</th>
+                            <th className="px-2 py-0.5 font-medium">Descripción</th>
+                            <th className="px-2 py-0.5 text-right font-medium">Cant.</th>
+                            <th className="px-2 py-0.5 text-right font-medium">P. unit. s/IVA</th>
+                            <th className="px-2 py-0.5 text-right font-medium">Total</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {e.items.map((it, i) => (
+                            <tr key={i} className="border-t border-gray-100">
+                              <td className="whitespace-nowrap px-2 py-0.5 font-medium">{it.codigo || "—"}</td>
+                              <td className="px-2 py-0.5">{it.descripcion}</td>
+                              <td className="px-2 py-0.5 text-right tabular-nums">{fmtCant(it.cantidad)}</td>
+                              <td className="whitespace-nowrap px-2 py-0.5 text-right tabular-nums">
+                                {fmt(it.precioUnitario, e.currency)}
+                              </td>
+                              <td className="whitespace-nowrap px-2 py-0.5 text-right tabular-nums">
+                                {fmt(round2(it.cantidad * it.precioUnitario), e.currency)}
+                              </td>
+                            </tr>
+                          ))}
+                          {e.items.length > 1 && (
+                            <tr className="border-t border-gray-300 font-semibold">
+                              <td colSpan={4} className="px-2 py-0.5 text-right">
+                                Subtotal sin IVA
+                              </td>
+                              <td className="whitespace-nowrap px-2 py-0.5 text-right tabular-nums">
+                                {fmt(subtotal, e.currency)}
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            );
+          })}
+          {report.detail.length === 0 && (
+            <tbody>
               <tr>
-                <td colSpan={3} className="p-4 text-center text-gray-500">
+                <td colSpan={6} className="p-4 text-center text-gray-500">
                   No hay ventas cargadas en este mes.
                 </td>
               </tr>
-            )}
-          </tbody>
+            </tbody>
+          )}
         </table>
       </section>
 
-      {hasChannelData && (
-        <section className="mt-8">
-          <p className="mb-2 text-sm font-semibold">Desglose por canal</p>
-          <div className="grid grid-cols-2 gap-6">
-            {report.channelBreakdown.mercadoLibre.count > 0 && (
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="bg-gray-900 text-left text-white">
-                    <th className="p-2" colSpan={2}>
-                      Mercado Libre ({report.channelBreakdown.mercadoLibre.count})
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr className="border-b border-gray-200">
-                    <td className="p-2">Bruto</td>
-                    <td className="p-2 text-right">
-                      {formatCurrency(report.channelBreakdown.mercadoLibre.grossAmount)}
+      {/* Productos vendidos en el mes (solo ventas con detalle de ítems) */}
+      {productos.length > 0 && (
+        <section className="mt-5 break-inside-avoid">
+          <p className="mb-1 text-sm font-semibold">Productos vendidos en el mes</p>
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="bg-gray-900 text-left text-white">
+                <th className={th}>Código</th>
+                <th className={th}>Descripción</th>
+                <th className={`${th} text-right`}>Cantidad</th>
+                <th className={`${th} text-right`}>P. unit. prom. s/IVA</th>
+                <th className={`${th} text-right`}>Total s/IVA</th>
+              </tr>
+            </thead>
+            <tbody>
+              {productos.map((p) => (
+                <tr key={`${p.codigo}|${p.descripcion}|${p.currency}`} className="border-b border-gray-200">
+                  <td className={`${td} whitespace-nowrap font-medium`}>{p.codigo || "—"}</td>
+                  <td className={td}>{p.descripcion}</td>
+                  <td className={`${td} text-right tabular-nums`}>{fmtCant(p.cantidad)}</td>
+                  <td className={`${td} whitespace-nowrap text-right tabular-nums`}>
+                    {fmt(p.cantidad ? round2(p.total / p.cantidad) : 0, p.currency)}
+                  </td>
+                  <td className={`${td} whitespace-nowrap text-right tabular-nums`}>{fmt(round2(p.total), p.currency)}</td>
+                </tr>
+              ))}
+              {(["ARS", "USD"] as const)
+                .filter((c) => totalesProductos[c] > 0)
+                .map((c) => (
+                  <tr key={c} className="border-t-2 border-gray-900 font-bold">
+                    <td colSpan={4} className={`${td} text-right`}>
+                      Total {c === "USD" ? "en dólares" : "en pesos"} (sin IVA)
+                    </td>
+                    <td className={`${td} whitespace-nowrap text-right tabular-nums`}>
+                      {fmt(round2(totalesProductos[c]), c)}
                     </td>
                   </tr>
-                  <tr className="border-b border-gray-200">
-                    <td className="p-2">Comisión ML</td>
-                    <td className="p-2 text-right">
-                      {formatCurrency(report.channelBreakdown.mercadoLibre.totalCommission)}
-                    </td>
-                  </tr>
-                  <tr className="border-b border-gray-200">
-                    <td className="p-2">Envío</td>
-                    <td className="p-2 text-right">
-                      {formatCurrency(report.channelBreakdown.mercadoLibre.totalShipping)}
-                    </td>
-                  </tr>
-                  <tr className="border-b border-gray-200">
-                    <td className="p-2">Impuestos</td>
-                    <td className="p-2 text-right">
-                      {formatCurrency(report.channelBreakdown.mercadoLibre.totalTaxes)}
-                    </td>
-                  </tr>
-                  <tr className="border-b border-gray-200 font-semibold">
-                    <td className="p-2">Precio neto real</td>
-                    <td className="p-2 text-right">
-                      {formatCurrency(report.channelBreakdown.mercadoLibre.netAmount)}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            )}
-
-            {report.channelBreakdown.oficina.count > 0 && (
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="bg-gray-900 text-left text-white">
-                    <th className="p-2" colSpan={2}>
-                      Oficina ({report.channelBreakdown.oficina.count})
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr className="border-b border-gray-200">
-                    <td className="p-2">Bruto</td>
-                    <td className="p-2 text-right">
-                      {formatCurrency(report.channelBreakdown.oficina.grossAmount)}
-                    </td>
-                  </tr>
-                  <tr className="border-b border-gray-200">
-                    <td className="p-2">Ganancia</td>
-                    <td className="p-2 text-right">
-                      {formatCurrency(report.channelBreakdown.oficina.totalProfit)}
-                    </td>
-                  </tr>
-                  <tr className="border-b border-gray-200">
-                    <td className="p-2">IIBB</td>
-                    <td className="p-2 text-right">
-                      {formatCurrency(report.channelBreakdown.oficina.totalIibb)}
-                    </td>
-                  </tr>
-                  <tr className="border-b border-gray-200">
-                    <td className="p-2">IVA</td>
-                    <td className="p-2 text-right">
-                      {formatCurrency(report.channelBreakdown.oficina.totalIva)}
-                    </td>
-                  </tr>
-                  <tr className="border-b border-gray-200">
-                    <td className="p-2">Otros</td>
-                    <td className="p-2 text-right">
-                      {formatCurrency(report.channelBreakdown.oficina.totalOther)}
-                    </td>
-                  </tr>
-                  <tr className="border-b border-gray-200 font-semibold">
-                    <td className="p-2">Costo neto</td>
-                    <td className="p-2 text-right">
-                      {formatCurrency(report.channelBreakdown.oficina.netCostAmount)}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            )}
-          </div>
+                ))}
+            </tbody>
+          </table>
+          <p className="mt-1 text-[10px] text-gray-500">
+            Solo incluye las ventas cargadas con detalle de ítems.
+          </p>
         </section>
       )}
-
-      <section className="mt-8">
-        <p className="mb-2 text-sm font-semibold">Detalle cronológico</p>
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="bg-gray-900 text-left text-white">
-              <th className="p-2">Cliente</th>
-              <th className="p-2">Fecha venta</th>
-              <th className="p-2">Forma de pago</th>
-              <th className="p-2">Canal</th>
-              <th className="p-2">Cobro esperado</th>
-              <th className="p-2 text-right">Monto</th>
-              <th className="p-2">Remito</th>
-              <th className="p-2">Factura</th>
-              <th className="p-2">OC</th>
-              <th className="p-2">Estado</th>
-            </tr>
-          </thead>
-          <tbody>
-            {report.detail.map((entry) => (
-              <tr key={entry.id} className="border-b border-gray-200">
-                <td className="p-2">{entry.clientName}</td>
-                <td className="p-2">{entry.saleDateISO}</td>
-                <td className="p-2">{entry.paymentMethod ?? "—"}</td>
-                <td className="p-2">{channelLabel(entry.channel)}</td>
-                <td className="p-2">{entry.expectedCollectionDateISO ?? "—"}</td>
-                <td className="p-2 text-right">{formatCurrency(entry.amount)}</td>
-                <td className="p-2">{entry.remitoNumber ?? "—"}</td>
-                <td className="p-2">{entry.invoiceNumber ?? "—"}</td>
-                <td className="p-2">{entry.purchaseOrderNumber ?? "—"}</td>
-                <td className="p-2">{entry.collected ? "Cobrada" : "Pendiente"}</td>
-              </tr>
-            ))}
-            {report.detail.length === 0 && (
-              <tr>
-                <td colSpan={10} className="p-4 text-center text-gray-500">
-                  No hay ventas cargadas en este mes.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </section>
     </div>
   );
 }

@@ -417,6 +417,11 @@ export type SalesReportDetailRow = {
   invoiceNumber?: string;
   purchaseOrderNumber?: string;
   channel: "OFICINA" | "MERCADO_LIBRE";
+  // Detalle de lo vendido (2026-12-04). Precios sin IVA en la moneda de la venta.
+  currency: "ARS" | "USD";
+  usdAmount?: number;
+  ivaPorcentaje?: number;
+  items: { codigo: string; descripcion: string; cantidad: number; precioUnitario: number }[];
 };
 
 export type SalesReportResult = {
@@ -524,6 +529,15 @@ export async function getSalesReport(periodISO: string): Promise<SalesReportResu
       invoiceNumber: sale.invoiceNumber,
       purchaseOrderNumber: sale.purchaseOrderNumber,
       channel,
+      currency: sale.currency ?? "ARS",
+      usdAmount: sale.usdAmount,
+      ivaPorcentaje: sale.ivaPorcentaje,
+      items: (sale.items ?? []).map((it) => ({
+        codigo: it.codigo,
+        descripcion: it.descripcion,
+        cantidad: it.cantidad,
+        precioUnitario: it.precioUnitario,
+      })),
     });
   }
 
