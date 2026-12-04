@@ -1,5 +1,16 @@
 import mongoose, { Schema, models, model, Model } from "mongoose";
 
+// Ítem vendido (2026-12-04). Precio unitario SIN IVA, en la moneda de la
+// venta. `sensorFuente` solo si salió de Stock → Sensores y fuentes (ese
+// ítem descuenta stock); si es null es un ítem libre.
+export interface ISaleItem {
+  sensorFuente?: mongoose.Types.ObjectId | null;
+  codigo: string;
+  descripcion: string;
+  cantidad: number;
+  precioUnitario: number;
+}
+
 export interface ISale {
   _id: mongoose.Types.ObjectId;
   client: mongoose.Types.ObjectId;
@@ -30,8 +41,25 @@ export interface ISale {
   iibbAmount?: number;
   ivaAmount?: number;
   otherAmount?: number;
+  // Detalle de lo vendido (2026-12-04). Si hay ítems, `amount`/`usdAmount`
+  // se calculan: subtotal (sin IVA) + ivaPorcentaje. Las ventas viejas no
+  // tienen ítems y conservan el monto cargado a mano.
+  items?: ISaleItem[];
+  subtotal?: number;
+  ivaPorcentaje?: number;
   createdAt: Date;
 }
+
+const SaleItemSchema = new Schema<ISaleItem>(
+  {
+    sensorFuente: { type: Schema.Types.ObjectId, ref: "SensorFuente", default: null },
+    codigo: { type: String, default: "", trim: true },
+    descripcion: { type: String, required: true, trim: true },
+    cantidad: { type: Number, required: true, min: 0.01 },
+    precioUnitario: { type: Number, required: true, min: 0 },
+  },
+  { _id: false }
+);
 
 const SaleSchema = new Schema<ISale>({
   client: { type: Schema.Types.ObjectId, ref: "Client", required: true },
@@ -56,6 +84,9 @@ const SaleSchema = new Schema<ISale>({
   iibbAmount: Number,
   ivaAmount: Number,
   otherAmount: Number,
+  items: { type: [SaleItemSchema], default: undefined },
+  subtotal: Number,
+  ivaPorcentaje: Number,
   createdAt: { type: Date, default: Date.now },
 });
 

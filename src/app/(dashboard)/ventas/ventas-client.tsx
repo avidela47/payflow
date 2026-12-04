@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Search } from "lucide-react";
+import { Printer, Search } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -20,6 +20,8 @@ import { Select } from "@/components/ui/select";
 import { Dialog } from "@/components/ui/dialog";
 import { formatCurrency } from "@/lib/utils";
 import { createSale, updateSale, deleteSale, setSaleCollected } from "./actions";
+import { ItemsEditor, filasValidas, nuevaFila, type ItemRow, type StockOption } from "./items-editor";
+import { resumenItems, subtotalItems, totalConIva, ivaDentroDe } from "@/lib/venta-items";
 
 export type ClientOption = { id: string; nombre: string };
 
@@ -48,6 +50,15 @@ export type SaleItem = {
   iibbAmount?: number;
   ivaAmount?: number;
   otherAmount?: number;
+  items?: {
+    sensorFuenteId?: string;
+    codigo: string;
+    descripcion: string;
+    cantidad: number;
+    precioUnitario: number;
+  }[];
+  subtotal?: number;
+  ivaPorcentaje?: number;
 };
 
 const PAYMENT_METHODS = ["Efectivo", "Transferencia", "Cheque", "Cuenta corriente", "Tarjeta", "Otro"];
@@ -70,6 +81,10 @@ function formatDate(iso: string): string {
   );
 }
 
+function fmtMoneda(n: number, currency: "ARS" | "USD") {
+  return currency === "USD" ? `U$D ${formatUsd(n)}` : formatCurrency(n);
+}
+
 function currentMonth() {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
@@ -82,7 +97,26 @@ function todayISO() {
   ).padStart(2, "0")}`;
 }
 
-export function VentasClient({ clients, sales }: { clients: ClientOption[]; sales: SaleItem[] }) {
+// Total de los ítems (con IVA) en la moneda de la venta, o null si no hay ítems.
+function totalDeFilas(rows: ItemRow[], iva: string): number | null {
+  const validas = filasValidas(rows);
+  if (validas.length === 0) return null;
+  return totalConIva(subtotalItems(validas), iva === "" ? 0 : Number(iva));
+}
+
+function abrirImpresion(id: string) {
+  window.open(`/imprimir/ventas/${id}`, "_blank");
+}
+
+export function VentasClient({
+  clients,
+  sales,
+  stock,
+}: {
+  clients: ClientOption[];
+  sales: SaleItem[];
+  stock: StockOption[];
+}) {
   const router = useRouter();
 
   const [month, setMonth] = useState(currentMonth());
@@ -102,6 +136,8 @@ export function VentasClient({ clients, sales }: { clients: ClientOption[]; sale
   const [iibbAmount, setIibbAmount] = useState("");
   const [ivaAmount, setIvaAmount] = useState("");
   const [otherAmount, setOtherAmount] = useState("");
+  const [rows, setRows] = useState<ItemRow[]>([]);
+  const [ivaPct, setIvaPct] = useState("");
 
   // Edición / borrado
   const [editing, setEditing] = useState<SaleItem | null>(null);
@@ -117,6 +153,8 @@ export function VentasClient({ clients, sales }: { clients: ClientOption[]; sale
   const [editIibbAmount, setEditIibbAmount] = useState("");
   const [editIvaAmount, setEditIvaAmount] = useState("");
   const [editOtherAmount, setEditOtherAmount] = useState("");
+  const [editRows, setEditRows] = useState<ItemRow[]>([]);
+  const [editIvaPct, setEditIvaPct] = useState("");
   const [confirmTarget, setConfirmTarget] = useState<SaleItem | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -128,21 +166,36 @@ export function VentasClient({ clients, sales }: { clients: ClientOption[]; sale
   // como tal, se recalcula siempre a partir del monto + los montos fijos
   // cargados). Oficina usa la misma resta directa que Mercado Libre — los
   // 4 campos son montos en pesos copiados de la factura, no porcentajes.
+  // Con ítems, el monto sale de ellos (subtotal + IVA%) y no se carga a mano.
+  const createItemsTotal = totalDeFilas(rows, ivaPct);
   const createPreviewAmount =
-    currency === "ARS" ? Number(amountArs) || 0 : (Number(usdAmount) || 0) * (Number(exchangeRate) || 0);
+    createItemsTotal != null
+      ? currency === "ARS"
+        ? createItemsTotal
+        : createItemsTotal * (Number(exchangeRate) || 0)
+      : currency === "ARS"
+        ? Number(amountArs) || 0
+        : (Number(usdAmount) || 0) * (Number(exchangeRate) || 0);
+  const createIvaCalc = ivaPct === "" ? null : ivaDentroDe(createPreviewAmount, Number(ivaPct));
   const createNetoRealML =
     createPreviewAmount - (Number(mlCommission) || 0) - (Number(mlShipping) || 0) - (Number(mlTaxes) || 0);
   const createCostoNetoOficina =
     createPreviewAmount -
     (Number(profitAmount) || 0) -
     (Number(iibbAmount) || 0) -
-    (Number(ivaAmount) || 0) -
+    (createIvaCalc ?? (Number(ivaAmount) || 0)) -
     (Number(otherAmount) || 0);
 
+  const editItemsTotal = totalDeFilas(editRows, editIvaPct);
   const editPreviewAmount =
-    editCurrency === "ARS"
-      ? Number(editAmountArs) || 0
-      : (Number(editUsdAmount) || 0) * (Number(editExchangeRate) || 0);
+    editItemsTotal != null
+      ? editCurrency === "ARS"
+        ? editItemsTotal
+        : editItemsTotal * (Number(editExchangeRate) || 0)
+      : editCurrency === "ARS"
+        ? Number(editAmountArs) || 0
+        : (Number(editUsdAmount) || 0) * (Number(editExchangeRate) || 0);
+  const editIvaCalc = editIvaPct === "" ? null : ivaDentroDe(editPreviewAmount, Number(editIvaPct));
   const editNetoRealML =
     editPreviewAmount -
     (Number(editMlCommission) || 0) -
@@ -152,7 +205,7 @@ export function VentasClient({ clients, sales }: { clients: ClientOption[]; sale
     editPreviewAmount -
     (Number(editProfitAmount) || 0) -
     (Number(editIibbAmount) || 0) -
-    (Number(editIvaAmount) || 0) -
+    (editIvaCalc ?? (Number(editIvaAmount) || 0)) -
     (Number(editOtherAmount) || 0);
 
   const filtered = useMemo(() => {
@@ -161,9 +214,13 @@ export function VentasClient({ clients, sales }: { clients: ClientOption[]; sale
       const matchesMonth = !month || sale.saleDateISO.slice(0, 7) === month;
       const matchesSearch =
         !q ||
-        [sale.clientName, sale.remitoNumber, sale.invoiceNumber, sale.purchaseOrderNumber].some(
-          (field) => field?.toLowerCase().includes(q)
-        );
+        [
+          sale.clientName,
+          sale.remitoNumber,
+          sale.invoiceNumber,
+          sale.purchaseOrderNumber,
+          ...(sale.items ?? []).flatMap((it) => [it.codigo, it.descripcion]),
+        ].some((field) => field?.toLowerCase().includes(q));
       return matchesMonth && matchesSearch;
     });
   }, [sales, month, search]);
@@ -198,7 +255,28 @@ export function VentasClient({ clients, sales }: { clients: ClientOption[]; sale
     setEditIibbAmount(sale.iibbAmount != null ? String(sale.iibbAmount) : "");
     setEditIvaAmount(sale.ivaAmount != null ? String(sale.ivaAmount) : "");
     setEditOtherAmount(sale.otherAmount != null ? String(sale.otherAmount) : "");
+    setEditIvaPct(sale.ivaPorcentaje != null ? String(sale.ivaPorcentaje) : "");
+    setEditRows(
+      (sale.items ?? []).map((it) =>
+        nuevaFila({
+          sensorFuenteId: it.sensorFuenteId,
+          codigo: it.codigo,
+          descripcion: it.descripcion,
+          cantidad: String(it.cantidad),
+          precio: String(it.precioUnitario),
+        })
+      )
+    );
   }
+
+  // Lo que la venta que se edita ya descontó de stock (para el aviso de faltante).
+  const editYaDescontado = useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const it of editing?.items ?? []) {
+      if (it.sensorFuenteId) m[it.sensorFuenteId] = (m[it.sensorFuenteId] ?? 0) + it.cantidad;
+    }
+    return m;
+  }, [editing]);
 
   async function handleCreateSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -212,8 +290,13 @@ export function VentasClient({ clients, sales }: { clients: ClientOption[]; sale
       return;
     }
 
-    toast.success("Venta guardada.");
+    const nuevaId = "id" in result ? result.id : undefined;
+    toast.success("Venta guardada.", nuevaId
+      ? { action: { label: "Imprimir", onClick: () => abrirImpresion(nuevaId) } }
+      : undefined);
     (e.target as HTMLFormElement).reset();
+    setRows([]);
+    setIvaPct("");
     setCurrency("ARS");
     setAmountArs("");
     setUsdAmount("");
@@ -331,7 +414,29 @@ export function VentasClient({ clients, sales }: { clients: ClientOption[]; sale
               </Select>
             </div>
 
-            {currency === "ARS" ? (
+            {createItemsTotal != null ? (
+              <>
+                <div className="flex flex-col gap-1.5">
+                  <Label>Monto (calculado de los ítems)</Label>
+                  <Input readOnly value={fmtMoneda(createItemsTotal, currency)} className="bg-muted/50" />
+                </div>
+                {currency === "USD" && (
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="exchangeRate">Cotización ($ por USD)</Label>
+                    <Input
+                      id="exchangeRate"
+                      name="exchangeRate"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      required
+                      value={exchangeRate}
+                      onChange={(e) => setExchangeRate(e.target.value)}
+                    />
+                  </div>
+                )}
+              </>
+            ) : currency === "ARS" ? (
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="amount">Monto</Label>
                 <Input
@@ -413,10 +518,17 @@ export function VentasClient({ clients, sales }: { clients: ClientOption[]; sale
             </div>
           </div>
 
-          {currency === "USD" && Number(usdAmount) > 0 && Number(exchangeRate) > 0 && (
-            <p className="text-sm text-muted-foreground">
-              Equivale a {formatCurrency(Number(usdAmount) * Number(exchangeRate))}
-            </p>
+          <ItemsEditor
+            rows={rows}
+            onChange={setRows}
+            stock={stock}
+            currency={currency}
+            ivaPorcentaje={ivaPct}
+            onIvaChange={setIvaPct}
+          />
+
+          {currency === "USD" && createPreviewAmount > 0 && (
+            <p className="text-sm text-muted-foreground">Equivale a {formatCurrency(createPreviewAmount)}</p>
           )}
 
           {channel === "MERCADO_LIBRE" ? (
@@ -496,16 +608,20 @@ export function VentasClient({ clients, sales }: { clients: ClientOption[]; sale
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="ivaAmount">IVA</Label>
-                  <Input
-                    id="ivaAmount"
-                    name="ivaAmount"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={ivaAmount}
-                    onChange={(e) => setIvaAmount(e.target.value)}
-                  />
+                  <Label htmlFor="ivaAmount">IVA{createIvaCalc != null ? ` (${ivaPct.replace(".", ",")}%)` : ""}</Label>
+                  {createIvaCalc != null ? (
+                    <Input id="ivaAmount" readOnly value={formatCurrency(createIvaCalc)} className="bg-muted/50" />
+                  ) : (
+                    <Input
+                      id="ivaAmount"
+                      name="ivaAmount"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={ivaAmount}
+                      onChange={(e) => setIvaAmount(e.target.value)}
+                    />
+                  )}
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="otherAmount">Otros</Label>
@@ -600,7 +716,17 @@ export function VentasClient({ clients, sales }: { clients: ClientOption[]; sale
             const status = saleStatus(sale);
             return (
               <TableRow key={sale.id}>
-                <TableCell className="font-medium">{sale.clientName}</TableCell>
+                <TableCell className="font-medium">
+                  {sale.clientName}
+                  {sale.items && sale.items.length > 0 && (
+                    <div
+                      className="max-w-xs truncate text-xs font-normal text-muted-foreground"
+                      title={sale.items.map((it) => `${it.cantidad}× ${it.codigo} ${it.descripcion}`).join("\n")}
+                    >
+                      {resumenItems(sale.items)}
+                    </div>
+                  )}
+                </TableCell>
                 <TableCell>{formatDate(sale.saleDateISO)}</TableCell>
                 <TableCell>{sale.paymentMethod ?? "—"}</TableCell>
                 <TableCell>
@@ -632,6 +758,15 @@ export function VentasClient({ clients, sales }: { clients: ClientOption[]; sale
                   <div className="flex items-center gap-2">
                     <Button
                       size="sm"
+                      variant="outline"
+                      onClick={() => abrirImpresion(sale.id)}
+                      title="Imprimir venta"
+                      aria-label="Imprimir venta"
+                    >
+                      <Printer className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      size="sm"
                       variant="edit"
                       onClick={() => openEdit(sale)}
                     >
@@ -658,7 +793,7 @@ export function VentasClient({ clients, sales }: { clients: ClientOption[]; sale
           if (!open) setEditing(null);
         }}
         title={editing ? `Editar venta — ${editing.clientName}` : undefined}
-        className="max-w-lg"
+        className="max-w-4xl"
       >
         {editing && (
           <form onSubmit={handleEditSubmit} className="flex flex-col gap-4">
@@ -724,7 +859,29 @@ export function VentasClient({ clients, sales }: { clients: ClientOption[]; sale
               </Select>
             </div>
 
-            {editCurrency === "ARS" ? (
+            {editItemsTotal != null ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <Label>Monto (calculado de los ítems)</Label>
+                  <Input readOnly value={fmtMoneda(editItemsTotal, editCurrency)} className="bg-muted/50" />
+                </div>
+                {editCurrency === "USD" && (
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="editExchangeRate">Cotización ($ por USD)</Label>
+                    <Input
+                      id="editExchangeRate"
+                      name="exchangeRate"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      required
+                      value={editExchangeRate}
+                      onChange={(e) => setEditExchangeRate(e.target.value)}
+                    />
+                  </div>
+                )}
+              </div>
+            ) : editCurrency === "ARS" ? (
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="editAmount">Monto</Label>
                 <Input
@@ -772,6 +929,19 @@ export function VentasClient({ clients, sales }: { clients: ClientOption[]; sale
                   </p>
                 )}
               </>
+            )}
+
+            <ItemsEditor
+              rows={editRows}
+              onChange={setEditRows}
+              stock={stock}
+              currency={editCurrency}
+              ivaPorcentaje={editIvaPct}
+              onIvaChange={setEditIvaPct}
+              stockYaDescontado={editYaDescontado}
+            />
+            {editCurrency === "USD" && editItemsTotal != null && editPreviewAmount > 0 && (
+              <p className="text-sm text-muted-foreground">Equivale a {formatCurrency(editPreviewAmount)}</p>
             )}
 
             <div className="flex flex-col gap-1.5">
@@ -867,16 +1037,22 @@ export function VentasClient({ clients, sales }: { clients: ClientOption[]; sale
                     />
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="editIvaAmount">IVA</Label>
-                    <Input
-                      id="editIvaAmount"
-                      name="ivaAmount"
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={editIvaAmount}
-                      onChange={(e) => setEditIvaAmount(e.target.value)}
-                    />
+                    <Label htmlFor="editIvaAmount">
+                      IVA{editIvaCalc != null ? ` (${editIvaPct.replace(".", ",")}%)` : ""}
+                    </Label>
+                    {editIvaCalc != null ? (
+                      <Input id="editIvaAmount" readOnly value={formatCurrency(editIvaCalc)} className="bg-muted/50" />
+                    ) : (
+                      <Input
+                        id="editIvaAmount"
+                        name="ivaAmount"
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={editIvaAmount}
+                        onChange={(e) => setEditIvaAmount(e.target.value)}
+                      />
+                    )}
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="editOtherAmount">Otros</Label>
@@ -947,6 +1123,8 @@ export function VentasClient({ clients, sales }: { clients: ClientOption[]; sale
               ¿Seguro que querés borrar la venta a{" "}
               <span className="font-medium text-foreground">{confirmTarget.clientName}</span> del{" "}
               {formatDate(confirmTarget.saleDateISO)}? No se puede deshacer.
+              {confirmTarget.items?.some((it) => it.sensorFuenteId) &&
+                " Lo que descontó de Sensores y fuentes vuelve al stock."}
             </p>
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setConfirmTarget(null)}>

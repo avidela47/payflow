@@ -1,10 +1,21 @@
 "use server";
 
+import mongoose from "mongoose";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { connectDB } from "@/lib/db";
-import { Sale } from "@/models/Sale";
+import { Sale, type ISaleItem } from "@/models/Sale";
+import { SensorFuente } from "@/models/SensorFuente";
 import { getSession } from "@/lib/auth";
+import { ivaDentroDe, round2, subtotalItems, totalConIva } from "@/lib/venta-items";
+
+const itemSchema = z.object({
+  sensorFuenteId: z.string().optional(),
+  codigo: z.string().trim().default(""),
+  descripcion: z.string().trim().min(1, "Hay un ítem sin descripción."),
+  cantidad: z.coerce.number().positive("La cantidad de cada ítem tiene que ser mayor a cero."),
+  precioUnitario: z.coerce.number().min(0, "El precio no puede ser negativo."),
+});
 
 const saleSchema = z.object({
   clientId: z.string().min(1, "Elegí un cliente."),
@@ -12,7 +23,8 @@ const saleSchema = z.object({
   paymentMethod: z.string().optional(),
   expectedCollectionDate: z.string().optional(),
   currency: z.enum(["ARS", "USD"]).default("ARS"),
-  // Uno u otro según `currency` — se valida a mano abajo, no acá.
+  // Uno u otro según `currency` — se valida a mano abajo, no acá. Si la
+  // venta tiene ítems, el monto se calcula y estos se ignoran.
   amount: z.coerce.number().positive().optional(),
   usdAmount: z.coerce.number().positive().optional(),
   exchangeRate: z.coerce.number().positive().optional(),
@@ -25,13 +37,28 @@ const saleSchema = z.object({
   mlCommission: z.coerce.number().min(0).optional(),
   mlShipping: z.coerce.number().min(0).optional(),
   mlTaxes: z.coerce.number().min(0).optional(),
-  // Oficina — montos fijos en pesos (copiados de la factura), no
-  // porcentajes.
+  // Oficina — montos fijos en pesos (copiados de la factura).
   profitAmount: z.coerce.number().min(0).optional(),
   iibbAmount: z.coerce.number().min(0).optional(),
+  // Solo se usa si no se eligió un IVA en porcentaje (ventas viejas o
+  // carga manual). Con porcentaje, el monto de IVA se calcula.
   ivaAmount: z.coerce.number().min(0).optional(),
   otherAmount: z.coerce.number().min(0).optional(),
+  ivaPorcentaje: z.coerce.number().min(0).max(100).optional(),
+  items: z.array(itemSchema).default([]),
 });
+
+type SaleData = z.infer<typeof saleSchema>;
+
+function parseItems(raw: FormDataEntryValue | null): unknown[] {
+  if (typeof raw !== "string" || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 function parseSaleForm(formData: FormData) {
   return saleSchema.safeParse({
@@ -55,32 +82,118 @@ function parseSaleForm(formData: FormData) {
     iibbAmount: formData.get("iibbAmount") || undefined,
     ivaAmount: formData.get("ivaAmount") || undefined,
     otherAmount: formData.get("otherAmount") || undefined,
+    ivaPorcentaje: formData.get("ivaPorcentaje") || undefined,
+    items: parseItems(formData.get("items")),
   });
 }
 
-// Mismo criterio que Costos Fijos: si es USD, exige monto en USD +
-// cotización y calcula el equivalente en pesos; si es ARS, exige el
-// monto directo.
-function resolveAmount(data: z.infer<typeof saleSchema>):
-  | { ok: true; amount: number; currency: "ARS" | "USD"; usdAmount?: number; exchangeRate?: number }
-  | { ok: false; error: string } {
+type Resolved =
+  | {
+      ok: true;
+      amount: number;
+      currency: "ARS" | "USD";
+      usdAmount?: number;
+      exchangeRate?: number;
+      items: ISaleItem[];
+      subtotal?: number;
+    }
+  | { ok: false; error: string };
+
+// Mismo criterio que Costos Fijos: si es USD, exige cotización y calcula el
+// equivalente en pesos. Con ítems, el total sale de subtotal + IVA% (en la
+// moneda de la venta); sin ítems, del monto cargado a mano.
+function resolveAmount(data: SaleData): Resolved {
+  const items: ISaleItem[] = data.items.map((it) => ({
+    sensorFuente:
+      it.sensorFuenteId && mongoose.isValidObjectId(it.sensorFuenteId)
+        ? new mongoose.Types.ObjectId(it.sensorFuenteId)
+        : null,
+    codigo: it.codigo.toUpperCase(),
+    descripcion: it.descripcion,
+    cantidad: it.cantidad,
+    precioUnitario: round2(it.precioUnitario),
+  }));
+
+  if (items.length > 0) {
+    const subtotal = subtotalItems(items);
+    const total = totalConIva(subtotal, data.ivaPorcentaje);
+    if (total <= 0) return { ok: false, error: "El total de los ítems tiene que ser mayor a cero." };
+    if (data.currency === "USD") {
+      if (!data.exchangeRate) return { ok: false, error: "Falta la cotización del dólar." };
+      return {
+        ok: true,
+        amount: round2(total * data.exchangeRate),
+        currency: "USD",
+        usdAmount: total,
+        exchangeRate: data.exchangeRate,
+        items,
+        subtotal,
+      };
+    }
+    return { ok: true, amount: total, currency: "ARS", items, subtotal };
+  }
+
   if (data.currency === "USD") {
     if (!data.usdAmount || !data.exchangeRate) {
       return { ok: false, error: "Falta el monto en USD o la cotización." };
     }
     return {
       ok: true,
-      amount: Math.round(data.usdAmount * data.exchangeRate * 100) / 100,
+      amount: round2(data.usdAmount * data.exchangeRate),
       currency: "USD",
       usdAmount: data.usdAmount,
       exchangeRate: data.exchangeRate,
+      items,
     };
   }
 
   if (!data.amount) {
     return { ok: false, error: "El monto tiene que ser mayor a cero." };
   }
-  return { ok: true, amount: data.amount, currency: "ARS" };
+  return { ok: true, amount: data.amount, currency: "ARS", items };
+}
+
+// IVA de Oficina en pesos: si hay porcentaje se calcula sobre el total en
+// pesos; si no, queda el monto cargado a mano (como antes).
+function ivaOficina(data: SaleData, amountArs: number): number | undefined {
+  if (data.ivaPorcentaje != null) return ivaDentroDe(amountArs, data.ivaPorcentaje);
+  return data.ivaAmount;
+}
+
+// Unidades por ítem de Sensores y fuentes (sumando renglones repetidos).
+function cantidadesPorSensor(items: ISaleItem[] | undefined): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const it of items ?? []) {
+    if (!it.sensorFuente) continue;
+    const id = it.sensorFuente.toString();
+    m.set(id, (m.get(id) ?? 0) + it.cantidad);
+  }
+  return m;
+}
+
+// Aplica al stock la diferencia entre lo que la venta descontaba antes y lo
+// que descuenta ahora. Crear = antes vacío; borrar = ahora vacío.
+async function ajustarStock(antes: ISaleItem[] | undefined, ahora: ISaleItem[] | undefined) {
+  const a = cantidadesPorSensor(antes);
+  const b = cantidadesPorSensor(ahora);
+  const ids = new Set([...a.keys(), ...b.keys()]);
+  const ops = [...ids]
+    .map((id) => ({ id, delta: (a.get(id) ?? 0) - (b.get(id) ?? 0) }))
+    .filter((x) => x.delta !== 0)
+    .map((x) => ({
+      updateOne: {
+        filter: { _id: new mongoose.Types.ObjectId(x.id) },
+        update: { $inc: { stockActual: x.delta } },
+      },
+    }));
+  if (ops.length > 0) await SensorFuente.bulkWrite(ops);
+  return ops.length > 0;
+}
+
+function revalidar(stockTocado: boolean) {
+  revalidatePath("/ventas");
+  revalidatePath("/");
+  if (stockTocado) revalidatePath("/sensores");
 }
 
 export async function createSale(formData: FormData) {
@@ -99,9 +212,11 @@ export async function createSale(formData: FormData) {
     return { ok: false, error: resolved.error };
   }
 
+  let stockTocado = false;
+  let id: string;
   try {
     await connectDB();
-    await Sale.create({
+    const sale = await Sale.create({
       client: parsed.data.clientId,
       saleDate: new Date(parsed.data.saleDate),
       paymentMethod: parsed.data.paymentMethod,
@@ -117,6 +232,9 @@ export async function createSale(formData: FormData) {
       purchaseOrderNumber: parsed.data.purchaseOrderNumber,
       notes: parsed.data.notes,
       channel: parsed.data.channel,
+      items: resolved.items.length > 0 ? resolved.items : undefined,
+      subtotal: resolved.subtotal,
+      ivaPorcentaje: parsed.data.ivaPorcentaje,
       ...(parsed.data.channel === "MERCADO_LIBRE"
         ? {
             mlCommission: parsed.data.mlCommission,
@@ -126,19 +244,20 @@ export async function createSale(formData: FormData) {
         : {
             profitAmount: parsed.data.profitAmount,
             iibbAmount: parsed.data.iibbAmount,
-            ivaAmount: parsed.data.ivaAmount,
+            ivaAmount: ivaOficina(parsed.data, resolved.amount),
             otherAmount: parsed.data.otherAmount,
           }),
     });
+    id = sale._id.toString();
+    stockTocado = await ajustarStock(undefined, resolved.items);
   } catch (err) {
     console.error("createSale error:", err);
     const message = err instanceof Error ? err.message : String(err);
     return { ok: false, error: `No se pudo crear la venta: ${message}` };
   }
 
-  revalidatePath("/ventas");
-  revalidatePath("/");
-  return { ok: true };
+  revalidar(stockTocado);
+  return { ok: true, id };
 }
 
 export async function updateSale(saleId: string, formData: FormData) {
@@ -175,7 +294,7 @@ export async function updateSale(saleId: string, formData: FormData) {
     channel: parsed.data.channel,
   };
 
-  const unsetFields: Record<string, "" > = {};
+  const unsetFields: Record<string, ""> = {};
 
   if (resolved.currency === "USD") {
     setFields.usdAmount = resolved.usdAmount;
@@ -184,6 +303,16 @@ export async function updateSale(saleId: string, formData: FormData) {
     unsetFields.usdAmount = "";
     unsetFields.exchangeRate = "";
   }
+
+  if (resolved.items.length > 0) {
+    setFields.items = resolved.items;
+    setFields.subtotal = resolved.subtotal;
+  } else {
+    unsetFields.items = "";
+    unsetFields.subtotal = "";
+  }
+  if (parsed.data.ivaPorcentaje != null) setFields.ivaPorcentaje = parsed.data.ivaPorcentaje;
+  else unsetFields.ivaPorcentaje = "";
 
   if (parsed.data.channel === "MERCADO_LIBRE") {
     setFields.mlCommission = parsed.data.mlCommission;
@@ -196,28 +325,31 @@ export async function updateSale(saleId: string, formData: FormData) {
   } else {
     setFields.profitAmount = parsed.data.profitAmount;
     setFields.iibbAmount = parsed.data.iibbAmount;
-    setFields.ivaAmount = parsed.data.ivaAmount;
+    setFields.ivaAmount = ivaOficina(parsed.data, resolved.amount);
     setFields.otherAmount = parsed.data.otherAmount;
     unsetFields.mlCommission = "";
     unsetFields.mlShipping = "";
     unsetFields.mlTaxes = "";
   }
 
+  let stockTocado = false;
   try {
     await connectDB();
+    const anterior = await Sale.findById(saleId).lean();
+    if (!anterior) return { ok: false, error: "La venta ya no existe." };
     await Sale.findByIdAndUpdate(saleId, {
       $set: setFields,
       $unset: unsetFields,
     });
+    stockTocado = await ajustarStock(anterior.items, resolved.items);
   } catch (err) {
     console.error("updateSale error:", err);
     const message = err instanceof Error ? err.message : String(err);
     return { ok: false, error: `No se pudo editar la venta: ${message}` };
   }
 
-  revalidatePath("/ventas");
-  revalidatePath("/");
-  return { ok: true };
+  revalidar(stockTocado);
+  return { ok: true, id: saleId };
 }
 
 export async function setSaleCollected(saleId: string, collected: boolean) {
@@ -250,16 +382,18 @@ export async function deleteSale(saleId: string) {
     return { ok: false, error: "No autenticado." };
   }
 
+  let stockTocado = false;
   try {
     await connectDB();
-    await Sale.findByIdAndDelete(saleId);
+    const borrada = await Sale.findByIdAndDelete(saleId).lean();
+    // Devuelve al stock lo que la venta había descontado.
+    if (borrada) stockTocado = await ajustarStock(borrada.items, undefined);
   } catch (err) {
     console.error("deleteSale error:", err);
     const message = err instanceof Error ? err.message : String(err);
     return { ok: false, error: `No se pudo borrar la venta: ${message}` };
   }
 
-  revalidatePath("/ventas");
-  revalidatePath("/");
+  revalidar(stockTocado);
   return { ok: true };
 }

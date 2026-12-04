@@ -2,15 +2,18 @@ import { connectDB } from "@/lib/db";
 import { requireModuleAccess } from "@/lib/auth";
 import { Client } from "@/models/Client";
 import { Sale } from "@/models/Sale";
+import { SensorFuente } from "@/models/SensorFuente";
 import { VentasClient, type SaleItem } from "./ventas-client";
 
 export default async function VentasPage() {
   await requireModuleAccess("ventas");
   await connectDB();
 
-  const [clients, sales] = await Promise.all([
+  const [clients, sales, sensores] = await Promise.all([
     Client.find({}).sort({ nombre: 1 }).lean(),
     Sale.find({}).populate("client").sort({ saleDate: -1 }).limit(500).lean(),
+    // Ítems que se pueden vender descontando stock (luminarias no).
+    SensorFuente.find({}, { codigo: 1, descripcion: 1, stockActual: 1, precio: 1 }).sort({ codigo: 1 }).lean(),
   ]);
 
   const saleItems: SaleItem[] = sales.map((sale) => {
@@ -48,6 +51,15 @@ export default async function VentasPage() {
       iibbAmount: sale.iibbAmount,
       ivaAmount: sale.ivaAmount,
       otherAmount: sale.otherAmount,
+      items: sale.items?.map((it) => ({
+        sensorFuenteId: it.sensorFuente ? it.sensorFuente.toString() : undefined,
+        codigo: it.codigo,
+        descripcion: it.descripcion,
+        cantidad: it.cantidad,
+        precioUnitario: it.precioUnitario,
+      })),
+      subtotal: sale.subtotal,
+      ivaPorcentaje: sale.ivaPorcentaje,
     };
   });
 
@@ -63,6 +75,13 @@ export default async function VentasPage() {
       <VentasClient
         clients={clients.map((c) => ({ id: c._id.toString(), nombre: c.nombre }))}
         sales={saleItems}
+        stock={sensores.map((s) => ({
+          id: s._id.toString(),
+          codigo: s.codigo,
+          descripcion: s.descripcion,
+          stockActual: s.stockActual ?? 0,
+          precio: s.precio ?? 0,
+        }))}
       />
     </div>
   );
