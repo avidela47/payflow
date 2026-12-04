@@ -43,6 +43,24 @@ export default async function ImprimirVentaPage({ params }: { params: { id: stri
   const iva = subtotal != null ? round2(totalMoneda - subtotal) : undefined;
   const canal = sale.channel === "MERCADO_LIBRE" ? "Mercado Libre" : "Oficina";
 
+  // Desglose en pesos, igual que en la pantalla de Ventas: del total se
+  // restan los montos del canal para llegar al neto (ML) o costo neto (Oficina).
+  const esML = sale.channel === "MERCADO_LIBRE";
+  const descuentos: [string, number | undefined][] = esML
+    ? [
+        ["Comisión Mercado Libre", sale.mlCommission],
+        ["Envío", sale.mlShipping],
+        ["Impuestos", sale.mlTaxes],
+      ]
+    : [
+        ["Ganancia", sale.profitAmount],
+        ["IIBB", sale.iibbAmount],
+        [`IVA${sale.ivaPorcentaje != null ? ` ${String(sale.ivaPorcentaje).replace(".", ",")}%` : ""}`, sale.ivaAmount],
+        ["Otros", sale.otherAmount],
+      ];
+  const hayDesglose = descuentos.some(([, v]) => (v ?? 0) > 0);
+  const neto = round2(sale.amount - descuentos.reduce((sum, [, v]) => sum + (v ?? 0), 0));
+
   const emittedAt = new Intl.DateTimeFormat("es-AR", {
     dateStyle: "long",
     timeStyle: "short",
@@ -173,6 +191,34 @@ export default async function ImprimirVentaPage({ params }: { params: { id: stri
           </tbody>
         </table>
       </section>
+
+      {hayDesglose && (
+        <section className="mt-6 flex justify-end">
+          <div className="w-96 break-inside-avoid rounded border border-gray-300 p-3 text-sm">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
+              Desglose {esML ? "Mercado Libre" : "Oficina"} (en pesos)
+            </p>
+            <table className="w-full">
+              <tbody>
+                <tr>
+                  <td className="py-0.5 text-gray-600">Total de la venta</td>
+                  <td className="py-0.5 text-right">{fmt(sale.amount, "ARS")}</td>
+                </tr>
+                {descuentos.map(([k, v]) => (
+                  <tr key={k}>
+                    <td className="py-0.5 text-gray-600">− {k}</td>
+                    <td className="py-0.5 text-right">{(v ?? 0) > 0 ? `− ${fmt(v ?? 0, "ARS")}` : "—"}</td>
+                  </tr>
+                ))}
+                <tr className="border-t-2 border-gray-900">
+                  <td className="py-1 font-bold">{esML ? "Precio neto real" : "Costo neto"}</td>
+                  <td className="py-1 text-right font-bold">{fmt(neto, "ARS")}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {sale.notes && (
         <section className="mt-6 text-sm">
