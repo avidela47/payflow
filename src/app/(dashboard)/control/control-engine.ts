@@ -438,27 +438,58 @@ function resumen(s, e) {
   return dl;
 }
 
-/* ---------------- facturación de la obra ---------------- */
+/* ---------------- facturación (compartida proyecto ↔ obra) ----------------
+   Una sola fuente de datos: si un proyecto tiene obra(s) vinculada(s)
+   (obra.proyId), la facturación vive en la obra y el proyecto muestra ESA
+   misma facturación. Si el proyecto no tiene obra, vive en el proyecto.
+   Así lo que se carga en "Proceso de proyectos" o en "Ejecución de obra"
+   es el mismo documento y se ve igual en las dos solapas, en vivo. */
 function factOf(o) { var f = o.fact || {}; return { total: f.total || "", moneda: f.moneda || "ARS", cobros: f.cobros || [] }; }
+function factVacia(f) { return !f || (!f.total && !(f.cobros || []).length); }
 function factSum(o) {
   var f = factOf(o), r = { total: num(f.total), cob: 0, prev: 0, moneda: f.moneda };
   f.cobros.forEach(function (c) { if (c.estado === "cobrado") r.cob += num(c.monto); else r.prev += num(c.monto); });
   r.saldo = Math.max(r.total - r.cob, 0); return r;
 }
-function updFact(id, fn) { var o = find("obra", id); if (!o) return; o.fact = factOf(o); fn(o.fact); o.actualizado = Date.now(); put(COL.obras, o); }
-function factBlock(o) {
+function obrasDe(proyId) { return list(COL.obras).filter(function (o) { return o.proyId === proyId; }).sort(byNombre); }
+/* Dónde se guarda la facturación de un ítem: lista de {kind, it} */
+function factHosts(kind, it) {
+  if (kind === "obra") return [{ kind: "obra", it: it }];
+  var obs = obrasDe(it.id);
+  return obs.length ? obs.map(function (o) { return { kind: "obra", it: o }; }) : [{ kind: "proy", it: it }];
+}
+/* Resumen sumado (para la fila de la lista de proyectos) */
+function factSumHosts(kind, it) {
+  var hs = factHosts(kind, it), r = { total: 0, cob: 0, prev: 0, saldo: 0, moneda: null, mixta: false };
+  hs.forEach(function (x) { var q = factSum(x.it); if (!q.total && !q.cob && !q.prev) return; if (r.moneda && r.moneda !== q.moneda) r.mixta = true; r.moneda = r.moneda || q.moneda; r.total += q.total; r.cob += q.cob; r.prev += q.prev; r.saldo += q.saldo; });
+  r.moneda = r.moneda || "ARS"; return r;
+}
+/* Al vincular una obra a un proyecto: si la obra no tiene facturación y el proyecto sí, se pasa a la obra (no se duplica). */
+function adoptarFactProyecto(o) {
+  if (!o || !o.proyId || !factVacia(o.fact)) return;
+  var p = find("proy", o.proyId); if (!p || factVacia(p.fact)) return;
+  o.fact = factOf(p); delete p.fact; p.actualizado = Date.now(); put(COL.proy, p);
+}
+function updFact(kind, id, fn) { var o = find(kind, id); if (!o) return; o.fact = factOf(o); fn(o.fact); o.actualizado = Date.now(); put(colName(kind), o); }
+function factBlock(kind, o, viewKind) {
+  function cur() { return find(kind, o.id) || o; }
   var box = h("div", { cls: "dc-fact" });
+  var cap = kind === "obra" ? (viewKind === "proy" ? "Facturación · obra " + o.nombre : "Facturación de la obra") : "Facturación del proyecto";
+  var nota = null;
+  if (kind === "obra" && viewKind === "obra" && o.proyId) { var pp = find("proy", o.proyId); if (pp) nota = "Compartida con el proyecto \"" + pp.nombre + "\""; }
+  if (kind === "obra" && viewKind === "proy") nota = "Compartida con Ejecución de obra";
   var head = h("div", {}), bar = h("div", { cls: "dc-bar" });
   function paint() {
-    var x = find("obra", o.id) || o, r = factSum(x); head.innerHTML = ""; bar.innerHTML = "";
+    var x = cur(), r = factSum(x); head.innerHTML = ""; bar.innerHTML = "";
     head.appendChild(h("div", { cls: "row" },
-      h("div", {}, h("div", { cls: "cap", text: "Facturación de la obra" }), h("div", { cls: "big", text: money(r.cob, r.moneda) + " cobrado" })),
+      h("div", {}, h("div", { cls: "cap", text: cap }), h("div", { cls: "big", text: money(r.cob, r.moneda) + " cobrado" })),
       h("div", { style: "text-align:right;font-size:12px;line-height:1.5" }, "Total: ", h("b", { text: r.total ? money(r.total, r.moneda) : "sin definir" }), h("br"),
         "Saldo: ", h("b", { text: money(r.saldo, r.moneda) }))));
+    if (nota) head.appendChild(h("div", { style: "font-size:11px;opacity:.7;margin-top:2px", text: "↔ " + nota }));
     if (r.total > 0) {
-      var pc = Math.min(100, r.cob / r.total * 100), pp = Math.min(100 - pc, r.prev / r.total * 100);
+      var pc = Math.min(100, r.cob / r.total * 100), pp2 = Math.min(100 - pc, r.prev / r.total * 100);
       bar.appendChild(h("i", { style: "width:" + pc + "%;background:#34d399" }));
-      bar.appendChild(h("i", { style: "width:" + pp + "%;background:rgba(52,211,153,.35)" }));
+      bar.appendChild(h("i", { style: "width:" + pp2 + "%;background:rgba(52,211,153,.35)" }));
     }
   }
   paint();
@@ -466,35 +497,35 @@ function factBlock(o) {
   box.appendChild(h("div", { cls: "dc-leg" }, h("span", {}, h("i", { style: "background:#34d399" }), "Cobrado"),
     h("span", {}, h("i", { style: "background:rgba(52,211,153,.35)" }), "Previsto / a cobrar"), h("span", {}, h("i", { style: "background:rgba(255,255,255,.14)" }), "Sin planificar")));
   var f = factOf(o);
-  var tIn = h("input", { type: "text", inputmode: "decimal", value: f.total, placeholder: "Monto total de la obra" });
-  tIn.onchange = function () { var v = tIn.value; updFact(o.id, function (ff) { ff.total = v; }); paint(); };
+  var tIn = h("input", { type: "text", inputmode: "decimal", value: f.total, placeholder: kind === "obra" ? "Monto total de la obra" : "Monto total del proyecto" });
+  tIn.onchange = function () { var v = tIn.value; updFact(kind, o.id, function (ff) { ff.total = v; }); paint(); };
   var mSel = h("select", {}, h("option", { value: "ARS", text: "ARS" }), h("option", { value: "USD", text: "USD" })); mSel.value = f.moneda;
-  mSel.onchange = function () { var v = mSel.value; updFact(o.id, function (ff) { ff.moneda = v; }); render(); };
-  box.appendChild(h("div", { cls: "cfg" }, h("div", { cls: "cap", text: "Total de la obra" }), h("div", { cls: "cap", text: "Moneda" }), tIn, mSel));
+  mSel.onchange = function () { var v = mSel.value; updFact(kind, o.id, function (ff) { ff.moneda = v; }); render(); };
+  box.appendChild(h("div", { cls: "cfg" }, h("div", { cls: "cap", text: kind === "obra" ? "Total de la obra" : "Total del proyecto" }), h("div", { cls: "cap", text: "Moneda" }), tIn, mSel));
   var tb = h("table", {}, h("tr", {}, h("th", { text: "Fecha" }), h("th", { text: "Concepto" }), h("th", { text: "Monto" }), h("th", { text: "Estado" }), h("th", {})));
   f.cobros.forEach(function (c, idx) {
     function inp(k, type, ph) {
       var x = h("input", { type: type, value: c[k] || "", placeholder: ph || "", inputmode: k === "monto" ? "decimal" : null });
-      x.onchange = function () { var v = x.value; updFact(o.id, function (ff) { if (ff.cobros[idx]) ff.cobros[idx][k] = v; }); paint(); };
+      x.onchange = function () { var v = x.value; updFact(kind, o.id, function (ff) { if (ff.cobros[idx]) ff.cobros[idx][k] = v; }); paint(); };
       return x;
     }
     var es = h("select", {}, h("option", { value: "previsto", text: "A cobrar" }), h("option", { value: "cobrado", text: "Cobrado" })); es.value = c.estado || "previsto";
-    es.onchange = function () { var v = es.value; updFact(o.id, function (ff) { ff.cobros[idx].estado = v; if (v === "cobrado" && !ff.cobros[idx].fecha) ff.cobros[idx].fecha = iso(); }); render(); };
+    es.onchange = function () { var v = es.value; updFact(kind, o.id, function (ff) { if (!ff.cobros[idx]) return; ff.cobros[idx].estado = v; if (v === "cobrado" && !ff.cobros[idx].fecha) ff.cobros[idx].fecha = iso(); }); render(); };
     tb.appendChild(h("tr", {}, h("td", { style: "width:118px" }, inp("fecha", "date")), h("td", {}, inp("concepto", "text", "Ej: Anticipo 50%")),
       h("td", { style: "width:120px" }, inp("monto", "text", "Monto")), h("td", { style: "width:98px" }, es),
-      h("td", { style: "width:30px" }, h("button", { cls: "dc-btn", style: "padding:5px 7px", title: "Quitar", onclick: function () { updFact(o.id, function (ff) { ff.cobros.splice(idx, 1); }); render(); } }, ic("ti-x")))));
+      h("td", { style: "width:30px" }, h("button", { cls: "dc-btn", style: "padding:5px 7px", title: "Quitar", onclick: function () { updFact(kind, o.id, function (ff) { ff.cobros.splice(idx, 1); }); render(); } }, ic("ti-x")))));
   });
   if (f.cobros.length) box.appendChild(tb);
   var acts = h("div", { cls: "dc-act" });
-  acts.appendChild(h("button", { cls: "dc-btn", onclick: function () { updFact(o.id, function (ff) { ff.cobros.push({ id: nid("cb"), fecha: "", concepto: "", monto: "", estado: "previsto" }); }); render(); } }, ic("ti-plus"), "Agregar cobro"));
+  acts.appendChild(h("button", { cls: "dc-btn", onclick: function () { updFact(kind, o.id, function (ff) { ff.cobros.push({ id: nid("cb"), fecha: "", concepto: "", monto: "", estado: "previsto" }); }); render(); } }, ic("ti-plus"), "Agregar cobro"));
   if (!f.cobros.length) {
     acts.appendChild(h("button", { cls: "dc-btn", onclick: function () {
-      var t = num((find("obra", o.id) || o).fact ? find("obra", o.id).fact.total : ""), half = t ? String(Math.round(t / 2 * 100) / 100) : "";
-      updFact(o.id, function (ff) { ff.cobros.push({ id: nid("cb"), fecha: "", concepto: "Anticipo 50%", monto: half, estado: "previsto" }, { id: nid("cb"), fecha: "", concepto: "Saldo 50%", monto: half, estado: "previsto" }); }); render();
+      var t = num(factOf(cur()).total), half = t ? String(Math.round(t / 2 * 100) / 100) : "";
+      updFact(kind, o.id, function (ff) { ff.cobros.push({ id: nid("cb"), fecha: "", concepto: "Anticipo 50%", monto: half, estado: "previsto" }, { id: nid("cb"), fecha: "", concepto: "Saldo 50%", monto: half, estado: "previsto" }); }); render();
     } }, "Plan 50% + 50%"));
     acts.appendChild(h("button", { cls: "dc-btn", onclick: function () {
-      var t = num((find("obra", o.id) || o).fact ? find("obra", o.id).fact.total : "");
-      updFact(o.id, function (ff) { ff.cobros.push({ id: nid("cb"), fecha: "", concepto: "Pago total", monto: t ? String(t) : "", estado: "previsto" }); }); render();
+      var t = num(factOf(cur()).total);
+      updFact(kind, o.id, function (ff) { ff.cobros.push({ id: nid("cb"), fecha: "", concepto: "Pago total", monto: t ? String(t) : "", estado: "previsto" }); }); render();
     } }, "Pago único"));
   }
   box.appendChild(acts);
@@ -554,6 +585,7 @@ function nuevaObra() {
       var o = { id: nid("ob"), nombre: nom.value.trim(), clienteId: cp.get(), lugar: lugar.value.trim(), proyId: pr.value || null,
                 creado: now, creadoPor: me(), actualizado: now, finalizado: false,
                 etapas: { alta: { st: "hecho", ts: now, por: me(), d: {} } }, fact: { total: "", moneda: "ARS", cobros: [] } };
+      adoptarFactProyecto(o);
       put(COL.obras, o);
       emitir({ tipo: "obra", id: o.id, nombre: o.nombre, etapa: "Obra a ejecutar", accion: "cargó la obra", por: me() });
       ui.tab = "obra"; ui.sel = o.id; render();
@@ -563,9 +595,17 @@ function editarItem(kind, id) {
   var it = find(kind, id); if (!it) return;
   var nom = h("input", { type: "text", value: it.nombre || "" }), cp = clientePicker(it.clienteId);
   var extra = kind === "obra" ? h("input", { type: "text", value: it.lugar || "" }) : null;
-  modal(kind === "proy" ? "Editar proyecto" : "Editar obra", h("div", {}, fi("Nombre", nom, 1), fi("Cliente", cp.el, 1), extra ? fi("Lugar", extra) : null), "Guardar", function () {
+  var pr = null;
+  if (kind === "obra") {
+    pr = h("select", {}, h("option", { value: "", text: "(sin vincular)" }),
+      list(COL.proy).sort(byNombre).map(function (p) { return h("option", { value: p.id, text: p.nombre + " · " + cliNombre(p) }); }));
+    pr.value = it.proyId || "";
+  }
+  modal(kind === "proy" ? "Editar proyecto" : "Editar obra", h("div", {}, fi("Nombre", nom, 1), fi("Cliente", cp.el, 1), extra ? fi("Lugar", extra) : null,
+    pr ? fi("Proyecto vinculado (comparten la facturación)", pr) : null), "Guardar", function () {
     if (!nom.value.trim()) return "Falta el nombre."; if (!cp.filled()) return "Elegí un cliente."; var ce = cp.check(); if (ce) return ce;
     var x = find(kind, id); x.nombre = nom.value.trim(); x.clienteId = cp.get(); if (extra) x.lugar = extra.value.trim(); x.actualizado = Date.now();
+    if (pr) { var np = pr.value || null; if (np !== (x.proyId || null)) { x.proyId = np; adoptarFactProyecto(x); } }
     put(colName(kind), x); render();
   });
 }
@@ -658,9 +698,9 @@ function rowStatus(kind, it, st) {
   box.appendChild(h("b", { text: s.esp }));
   if (kind === "proy" && s.k === "listo" && gd(it, "ot").estimado) sub = "Estimado fábrica: " + fdate(gd(it, "ot").estimado);
   box.appendChild(h("span", { cls: d >= DC.DIAS_ALERTA ? "late" : "", text: sub }));
-  if (kind === "obra") {
-    var r = factSum(it);
-    if (r.total) {
+  {
+    var r = factSumHosts(kind, it);
+    if (r.total && !r.mixta) {
       box.appendChild(h("div", { cls: "dc-mini" }, h("i", { style: "width:" + Math.min(100, r.cob / r.total * 100) + "%;background:#1D9E75" })));
       box.appendChild(h("span", { style: "font-size:10.5px", text: money(r.cob, r.moneda) + " de " + money(r.total, r.moneda) }));
     }
@@ -759,6 +799,7 @@ function drawer() {
   var dr = h("div", { cls: "dc-dr" });
   var tags = h("div", {});
   if (kind === "proy") tags.appendChild(h("span", { cls: "dc-tag" + (it.origen === "manual" ? " man" : ""), text: it.origen === "manual" ? "Ingreso manual" : "Ingresó por ingeniería" }));
+  if (kind === "proy") obrasDe(it.id).forEach(function (o) { tags.appendChild(h("span", { cls: "dc-tag llave", style: "margin-left:4px", text: "Obra: " + o.nombre })); });
   dr.appendChild(h("div", { cls: "dc-drh" },
     h("div", { style: "min-width:0" }, h("div", { cls: "dc-sub", style: "text-transform:uppercase;letter-spacing:.07em;font-weight:700;font-size:10px", text: kind === "proy" ? "Desglose del proyecto" : "Desglose de la obra" }),
       h("h3", { text: it.nombre }), h("div", { cls: "dc-sub", text: cliNombre(it) + (it.lugar ? " · " + it.lugar : "") + " · cargado por " + (it.creadoPor || "—") + " el " + fts(it.creado) }), tags),
@@ -766,7 +807,7 @@ function drawer() {
       h("button", { cls: "dc-x", title: "Editar", onclick: function () { editarItem(kind, it.id); } }, ic("ti-pencil")),
       h("button", { cls: "dc-x", title: "Eliminar", onclick: function () { eliminarItem(kind, it.id); } }, ic("ti-trash")),
       h("button", { cls: "dc-x", title: "Cerrar (Esc)", onclick: function () { ui.sel = null; render(); } }, ic("ti-x")))));
-  if (kind === "obra") dr.appendChild(factBlock(it));
+  factHosts(kind, it).forEach(function (x) { dr.appendChild(factBlock(x.kind, x.it, kind)); });
   dr.appendChild(h("div", { cls: "dc-card", style: "margin-bottom:10px;padding:14px 10px" }, timeline(it, st, true),
     h("div", { cls: "dc-sub", style: "text-align:center;margin-top:10px;white-space:normal", text: ci >= st.length ? (kind === "proy" ? "Proceso completo: cobrado." : "Obra finalizada.") : "Etapa actual: " + st[ci].t + " · " + (function (n) { return n === 0 ? "desde hoy" : n === 1 ? "1 día" : n + " días"; })(dias(lastTs(it, st))) })));
   st.forEach(function (s, i) { dr.appendChild(stageCard(kind, it, st, i)); });
