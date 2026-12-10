@@ -697,13 +697,10 @@ export function VentasClient({
         <TableHeader>
           <TableRow>
             <TableHead>Cliente</TableHead>
-            <TableHead>Fecha venta</TableHead>
+            <TableHead>Fecha / cobro</TableHead>
             <TableHead>Forma de pago</TableHead>
-            <TableHead>Cobro esperado</TableHead>
             <TableHead>Monto</TableHead>
-            <TableHead>Remito</TableHead>
-            <TableHead>Factura</TableHead>
-            <TableHead>OC</TableHead>
+            <TableHead>Comprobantes</TableHead>
             <TableHead>Estado</TableHead>
             <TableHead />
           </TableRow>
@@ -711,7 +708,7 @@ export function VentasClient({
         <TableBody>
           {filtered.length === 0 && (
             <TableRow>
-              <TableCell colSpan={10} className="text-center text-muted-foreground">
+              <TableCell colSpan={7} className="text-center text-muted-foreground">
                 {sales.length === 0 ? "Todavía no hay ventas cargadas." : "No hay ventas para este filtro."}
               </TableCell>
             </TableRow>
@@ -724,19 +721,21 @@ export function VentasClient({
                   {sale.clientName}
                   {sale.items && sale.items.length > 0 && (
                     <div
-                      className="max-w-xs truncate text-xs font-normal text-muted-foreground"
+                      className="max-w-[14rem] truncate text-xs font-normal text-muted-foreground"
                       title={sale.items.map((it) => `${it.cantidad}× ${it.codigo} ${it.descripcion}`).join("\n")}
                     >
                       {resumenItems(sale.items)}
                     </div>
                   )}
                 </TableCell>
-                <TableCell>{formatDate(sale.saleDateISO)}</TableCell>
-                <TableCell>{sale.paymentMethod ?? "—"}</TableCell>
-                <TableCell>
-                  {sale.expectedCollectionDateISO ? formatDate(sale.expectedCollectionDateISO) : "—"}
+                <TableCell className="whitespace-nowrap">
+                  {formatDate(sale.saleDateISO)}
+                  <div className="text-muted-foreground" title="Cobro esperado">
+                    Cobro: {sale.expectedCollectionDateISO ? formatDate(sale.expectedCollectionDateISO) : "—"}
+                  </div>
                 </TableCell>
-                <TableCell>
+                <TableCell>{sale.paymentMethod ?? "—"}</TableCell>
+                <TableCell className="whitespace-nowrap">
                   {formatCurrency(sale.amount)}
                   {sale.currency === "USD" && sale.usdAmount != null && sale.exchangeRate != null && (
                     <div className="text-xs text-muted-foreground">
@@ -744,9 +743,32 @@ export function VentasClient({
                     </div>
                   )}
                 </TableCell>
-                <TableCell>{sale.remitoNumber ?? "—"}</TableCell>
-                <TableCell>{sale.invoiceNumber ?? "—"}</TableCell>
-                <TableCell>{sale.purchaseOrderNumber ?? "—"}</TableCell>
+                <TableCell className="whitespace-nowrap leading-tight">
+                  {!sale.remitoNumber && !sale.invoiceNumber && !sale.purchaseOrderNumber ? (
+                    "—"
+                  ) : (
+                    <>
+                      {sale.remitoNumber && (
+                        <div>
+                          <span className="text-muted-foreground">Rem </span>
+                          {sale.remitoNumber}
+                        </div>
+                      )}
+                      {sale.invoiceNumber && (
+                        <div>
+                          <span className="text-muted-foreground">Fac </span>
+                          {sale.invoiceNumber}
+                        </div>
+                      )}
+                      {sale.purchaseOrderNumber && (
+                        <div>
+                          <span className="text-muted-foreground">OC </span>
+                          {sale.purchaseOrderNumber}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </TableCell>
                 <TableCell>
                   <button
                     onClick={() => handleToggleCollected(sale)}
@@ -758,20 +780,22 @@ export function VentasClient({
                     </Badge>
                   </button>
                 </TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-2">
+                <TableCell className="w-px">
+                  <div className="flex items-center gap-1">
                     <Button
                       size="sm"
                       variant="outline"
+                      className="h-7 w-7 px-0"
                       onClick={() => abrirImpresion(sale.id)}
                       title="Imprimir venta"
                       aria-label="Imprimir venta"
                     >
-                      <Printer className="h-4 w-4" />
+                      <Printer className="h-3.5 w-3.5" />
                     </Button>
                     <Button
                       size="sm"
                       variant="edit"
+                      className="h-7 px-2"
                       onClick={() => openEdit(sale)}
                     >
                       Editar
@@ -779,6 +803,7 @@ export function VentasClient({
                     <Button
                       size="sm"
                       variant="delete"
+                      className="h-7 px-2"
                       onClick={() => setConfirmTarget(sale)}
                     >
                       Borrar
