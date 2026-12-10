@@ -32,6 +32,11 @@ function channelLabel(channel: "OFICINA" | "MERCADO_LIBRE"): string {
   return channel === "MERCADO_LIBRE" ? "Mercado Libre" : "Oficina";
 }
 
+// Mercado Libre: el precio cargado ya incluye IVA. Oficina: sin IVA.
+function ivaLabel(channel: "OFICINA" | "MERCADO_LIBRE"): string {
+  return channel === "MERCADO_LIBRE" ? "c/IVA" : "s/IVA";
+}
+
 function round2(n: number) {
   return Math.round(n * 100) / 100;
 }
@@ -86,11 +91,18 @@ export default async function ImprimirReporteVentasPage({
 
   const ml = report.channelBreakdown.mercadoLibre;
   const of = report.channelBreakdown.oficina;
-  const productos = productosDelMes(report.detail);
-  const totalesProductos = productos.reduce<Record<Moneda, number>>(
-    (acc, p) => ({ ...acc, [p.currency]: acc[p.currency] + p.total }),
-    { ARS: 0, USD: 0 },
-  );
+  // 2026-12-10: un cuadro de productos por canal (Oficina s/IVA, ML c/IVA)
+  // para no sumar montos con y sin IVA en un mismo total.
+  const bloquesProductos = (["OFICINA", "MERCADO_LIBRE"] as const)
+    .map((channel) => {
+      const productos = productosDelMes(report.detail.filter((e) => e.channel === channel));
+      const totales = productos.reduce<Record<Moneda, number>>(
+        (acc, p) => ({ ...acc, [p.currency]: acc[p.currency] + p.total }),
+        { ARS: 0, USD: 0 },
+      );
+      return { channel, productos, totales };
+    })
+    .filter((b) => b.productos.length > 0);
 
   const canales: { titulo: string; filas: [string, number, boolean?][] }[] = [];
   if (ml.count > 0) {
@@ -272,7 +284,7 @@ export default async function ImprimirReporteVentasPage({
                             <th className="px-2 py-0.5 font-medium">Código</th>
                             <th className="px-2 py-0.5 font-medium">Descripción</th>
                             <th className="px-2 py-0.5 text-right font-medium">Cant.</th>
-                            <th className="px-2 py-0.5 text-right font-medium">P. unit. s/IVA</th>
+                            <th className="px-2 py-0.5 text-right font-medium">P. unit. {ivaLabel(e.channel)}</th>
                             <th className="px-2 py-0.5 text-right font-medium">Total</th>
                           </tr>
                         </thead>
@@ -293,7 +305,7 @@ export default async function ImprimirReporteVentasPage({
                           {e.items.length > 1 && (
                             <tr className="border-t border-gray-300 font-semibold">
                               <td colSpan={4} className="px-2 py-0.5 text-right">
-                                Subtotal sin IVA
+                                Subtotal {e.channel === "MERCADO_LIBRE" ? "con IVA" : "sin IVA"}
                               </td>
                               <td className="whitespace-nowrap px-2 py-0.5 text-right tabular-nums">
                                 {fmt(subtotal, e.currency)}
@@ -320,18 +332,21 @@ export default async function ImprimirReporteVentasPage({
         </table>
       </section>
 
-      {/* Productos vendidos en el mes (solo ventas con detalle de ítems) */}
-      {productos.length > 0 && (
-        <section className="mt-5 break-inside-avoid">
-          <p className="mb-1 text-sm font-semibold">Productos vendidos en el mes</p>
+      {/* Productos vendidos en el mes, un cuadro por canal (solo ventas con detalle de ítems) */}
+      {bloquesProductos.map(({ channel, productos, totales }) => (
+        <section key={channel} className="mt-5 break-inside-avoid">
+          <p className="mb-1 text-sm font-semibold">
+            Productos vendidos en el mes — {channelLabel(channel)}{" "}
+            <span className="font-normal text-gray-500">({channel === "MERCADO_LIBRE" ? "con IVA" : "sin IVA"})</span>
+          </p>
           <table className="w-full text-xs">
             <thead>
               <tr className="bg-gray-900 text-left text-white">
                 <th className={th}>Código</th>
                 <th className={th}>Descripción</th>
                 <th className={`${th} text-right`}>Cantidad</th>
-                <th className={`${th} text-right`}>P. unit. prom. s/IVA</th>
-                <th className={`${th} text-right`}>Total s/IVA</th>
+                <th className={`${th} text-right`}>P. unit. prom. {ivaLabel(channel)}</th>
+                <th className={`${th} text-right`}>Total {ivaLabel(channel)}</th>
               </tr>
             </thead>
             <tbody>
@@ -347,23 +362,24 @@ export default async function ImprimirReporteVentasPage({
                 </tr>
               ))}
               {(["ARS", "USD"] as const)
-                .filter((c) => totalesProductos[c] > 0)
+                .filter((c) => totales[c] > 0)
                 .map((c) => (
                   <tr key={c} className="border-t-2 border-gray-900 font-bold">
                     <td colSpan={4} className={`${td} text-right`}>
-                      Total {c === "USD" ? "en dólares" : "en pesos"} (sin IVA)
+                      Total {channelLabel(channel)} {c === "USD" ? "en dólares" : "en pesos"} (
+                      {channel === "MERCADO_LIBRE" ? "con IVA" : "sin IVA"})
                     </td>
                     <td className={`${td} whitespace-nowrap text-right tabular-nums`}>
-                      {fmt(round2(totalesProductos[c]), c)}
+                      {fmt(round2(totales[c]), c)}
                     </td>
                   </tr>
                 ))}
             </tbody>
           </table>
-          <p className="mt-1 text-[10px] text-gray-500">
-            Solo incluye las ventas cargadas con detalle de ítems.
-          </p>
         </section>
+      ))}
+      {bloquesProductos.length > 0 && (
+        <p className="mt-1 text-[10px] text-gray-500">Solo incluye las ventas cargadas con detalle de ítems.</p>
       )}
     </div>
   );
