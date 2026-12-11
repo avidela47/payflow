@@ -73,7 +73,7 @@ const td = "px-2 py-1";
 export default async function ImprimirReporteVentasPage({
   searchParams,
 }: {
-  searchParams: { period?: string };
+  searchParams: { period?: string; estado?: string };
 }) {
   const session = await getSession();
   if (!session?.user) {
@@ -83,6 +83,12 @@ export default async function ImprimirReporteVentasPage({
 
   const periodISO = searchParams.period || currentPeriodString();
   const report = await getSalesReport(periodISO);
+  // 2026-12-11: mismo filtro que el desplegable del reporte en pantalla.
+  const estado = searchParams.estado === "pendientes" || searchParams.estado === "cobrados" ? searchParams.estado : "todos";
+  const estadoLabel = estado === "pendientes" ? "Solo pendientes" : estado === "cobrados" ? "Solo cobradas" : null;
+  const detalle = report.detail.filter((e) =>
+    estado === "todos" ? true : estado === "cobrados" ? e.collected : !e.collected,
+  );
   const emittedAt = new Intl.DateTimeFormat("es-AR", {
     dateStyle: "long",
     timeStyle: "short",
@@ -95,7 +101,7 @@ export default async function ImprimirReporteVentasPage({
   // para no sumar montos con y sin IVA en un mismo total.
   const bloquesProductos = (["OFICINA", "MERCADO_LIBRE"] as const)
     .map((channel) => {
-      const productos = productosDelMes(report.detail.filter((e) => e.channel === channel));
+      const productos = productosDelMes(detalle.filter((e) => e.channel === channel));
       const totales = productos.reduce<Record<Moneda, number>>(
         (acc, p) => ({ ...acc, [p.currency]: acc[p.currency] + p.total }),
         { ARS: 0, USD: 0 },
@@ -153,6 +159,7 @@ export default async function ImprimirReporteVentasPage({
         <div className="text-right">
           <p className="text-lg font-bold leading-tight">REPORTE DE VENTAS</p>
           <p className="text-sm capitalize text-gray-700">{report.periodLabel}</p>
+          {estadoLabel && <p className="text-[11px] font-semibold text-gray-700">{estadoLabel}</p>}
           <p className="text-[11px] text-gray-500">Emitido: {emittedAt}</p>
         </div>
       </header>
@@ -215,7 +222,15 @@ export default async function ImprimirReporteVentasPage({
 
       {/* Detalle cronológico */}
       <section className="mt-5">
-        <p className="mb-1 text-sm font-semibold">Detalle cronológico</p>
+        <p className="mb-1 text-sm font-semibold">
+          Detalle cronológico
+          {estadoLabel && (
+            <span className="font-normal text-gray-500">
+              {" "}
+              — {estadoLabel} ({detalle.length} de {report.detail.length})
+            </span>
+          )}
+        </p>
         <table className="w-full text-xs">
           <thead>
             <tr className="bg-gray-900 text-left text-white">
@@ -227,7 +242,7 @@ export default async function ImprimirReporteVentasPage({
               <th className={th}>Estado</th>
             </tr>
           </thead>
-          {report.detail.map((e) => {
+          {detalle.map((e) => {
             const comprobantes = [
               e.remitoNumber && `Rto ${e.remitoNumber}`,
               e.invoiceNumber && `Fact ${e.invoiceNumber}`,
@@ -320,11 +335,11 @@ export default async function ImprimirReporteVentasPage({
               </tbody>
             );
           })}
-          {report.detail.length === 0 && (
+          {detalle.length === 0 && (
             <tbody>
               <tr>
                 <td colSpan={6} className="p-4 text-center text-gray-500">
-                  No hay ventas cargadas en este mes.
+                  {report.detail.length === 0 ? "No hay ventas cargadas en este mes." : "No hay ventas para este filtro."}
                 </td>
               </tr>
             </tbody>

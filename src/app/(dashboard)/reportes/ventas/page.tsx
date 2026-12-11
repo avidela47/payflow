@@ -16,6 +16,20 @@ import { Label } from "@/components/ui/label";
 import { formatCurrency } from "@/lib/utils";
 import { getSalesReport, currentPeriodString } from "@/lib/reports";
 import { requireModuleAccess, requireReportModules } from "@/lib/auth";
+import { EstadoSelect } from "./estado-select";
+
+// "2026-12-04" → "04/12/26"
+function fmtFecha(iso?: string | null) {
+  if (!iso) return "—";
+  const [y, m, d] = iso.split("-");
+  return `${d}/${m}/${y.slice(2)}`;
+}
+
+type Estado = "todos" | "pendientes" | "cobrados";
+
+function parseEstado(v?: string): Estado {
+  return v === "pendientes" || v === "cobrados" ? v : "todos";
+}
 
 function channelLabel(channel: "OFICINA" | "MERCADO_LIBRE"): string {
   return channel === "MERCADO_LIBRE" ? "Mercado Libre" : "Oficina";
@@ -24,13 +38,18 @@ function channelLabel(channel: "OFICINA" | "MERCADO_LIBRE"): string {
 export default async function ReporteVentasPage({
   searchParams,
 }: {
-  searchParams: { period?: string };
+  searchParams: { period?: string; estado?: string };
 }) {
   const session = await requireModuleAccess("reportes");
   await requireReportModules(session, ["ventas"]);
 
   const periodISO = searchParams.period || currentPeriodString();
   const report = await getSalesReport(periodISO);
+  const estado = parseEstado(searchParams.estado);
+  const detalle = report.detail.filter((e) =>
+    estado === "todos" ? true : estado === "cobrados" ? e.collected : !e.collected,
+  );
+  const printHref = `/imprimir/reportes/ventas?period=${periodISO}${estado === "todos" ? "" : `&estado=${estado}`}`;
 
   const hasChannelData =
     report.channelBreakdown.mercadoLibre.count > 0 || report.channelBreakdown.oficina.count > 0;
@@ -50,13 +69,14 @@ export default async function ReporteVentasPage({
             <Label htmlFor="period">Período</Label>
             <Input id="period" name="period" type="month" defaultValue={periodISO} required />
           </div>
+          {estado !== "todos" && <input type="hidden" name="estado" value={estado} />}
           <Button type="submit" variant="outline">
             Ver
           </Button>
         </form>
 
         <Button asChild variant="outline">
-          <Link href={`/imprimir/reportes/ventas?period=${periodISO}`} target="_blank">
+          <Link href={printHref} target="_blank">
             <Printer className="h-4 w-4" />
             Ver para imprimir / PDF
           </Link>
@@ -255,41 +275,82 @@ export default async function ReporteVentasPage({
       )}
 
       <div>
-        <p className="mb-2 text-sm font-medium">Detalle cronológico</p>
-        <Table>
+        <div className="mb-2 flex items-center gap-3">
+          <p className="text-sm font-medium">Detalle cronológico</p>
+          <EstadoSelect value={estado} />
+          {estado !== "todos" && (
+            <span className="text-xs text-muted-foreground">
+              {detalle.length} de {report.detail.length} venta(s)
+            </span>
+          )}
+        </div>
+        {/* 2026-12-11: columnas apiladas (fechas, canal, comprobantes) para
+            que la tabla no tenga scroll horizontal, mismo criterio que Ventas. */}
+        <Table compact>
           <TableHeader>
             <TableRow>
               <TableHead>Cliente</TableHead>
-              <TableHead>Fecha venta</TableHead>
+              <TableHead>Fecha / cobro</TableHead>
               <TableHead>Forma de pago</TableHead>
-              <TableHead>Canal</TableHead>
-              <TableHead>Cobro esperado</TableHead>
               <TableHead className="text-right">Monto</TableHead>
-              <TableHead>Remito</TableHead>
-              <TableHead>Factura</TableHead>
-              <TableHead>OC</TableHead>
+              <TableHead>Comprobantes</TableHead>
               <TableHead>Estado</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {report.detail.length === 0 && (
+            {detalle.length === 0 && (
               <TableRow>
-                <TableCell colSpan={10} className="text-center text-muted-foreground">
-                  No hay ventas cargadas en este mes.
+                <TableCell colSpan={6} className="text-center text-muted-foreground">
+                  {report.detail.length === 0
+                    ? "No hay ventas cargadas en este mes."
+                    : "No hay ventas para este filtro."}
                 </TableCell>
               </TableRow>
             )}
-            {report.detail.map((entry) => (
+            {detalle.map((entry) => (
               <TableRow key={entry.id}>
-                <TableCell className="font-medium">{entry.clientName}</TableCell>
-                <TableCell>{entry.saleDateISO}</TableCell>
+                <TableCell className="font-medium">
+                  {entry.clientName}
+                  <div className="text-xs font-normal text-muted-foreground">
+                    {channelLabel(entry.channel)}
+                  </div>
+                </TableCell>
+                <TableCell className="whitespace-nowrap">
+                  {fmtFecha(entry.saleDateISO)}
+                  <div className="text-muted-foreground" title="Cobro esperado">
+                    Cobro: {fmtFecha(entry.expectedCollectionDateISO)}
+                  </div>
+                </TableCell>
                 <TableCell>{entry.paymentMethod ?? "—"}</TableCell>
-                <TableCell>{channelLabel(entry.channel)}</TableCell>
-                <TableCell>{entry.expectedCollectionDateISO ?? "—"}</TableCell>
-                <TableCell className="text-right">{formatCurrency(entry.amount)}</TableCell>
-                <TableCell>{entry.remitoNumber ?? "—"}</TableCell>
-                <TableCell>{entry.invoiceNumber ?? "—"}</TableCell>
-                <TableCell>{entry.purchaseOrderNumber ?? "—"}</TableCell>
+                <TableCell className="whitespace-nowrap text-right">
+                  {formatCurrency(entry.amount)}
+                </TableCell>
+                <TableCell className="whitespace-nowrap leading-tight">
+                  {!entry.remitoNumber && !entry.invoiceNumber && !entry.purchaseOrderNumber ? (
+                    "—"
+                  ) : (
+                    <>
+                      {entry.remitoNumber && (
+                        <div>
+                          <span className="text-muted-foreground">Rem </span>
+                          {entry.remitoNumber}
+                        </div>
+                      )}
+                      {entry.invoiceNumber && (
+                        <div>
+                          <span className="text-muted-foreground">Fac </span>
+                          {entry.invoiceNumber}
+                        </div>
+                      )}
+                      {entry.purchaseOrderNumber && (
+                        <div>
+                          <span className="text-muted-foreground">OC </span>
+                          {entry.purchaseOrderNumber}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </TableCell>
                 <TableCell>
                   <Badge variant={entry.collected ? "success" : "default"}>
                     {entry.collected ? "Cobrada" : "Pendiente"}
