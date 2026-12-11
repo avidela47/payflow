@@ -2,15 +2,18 @@ import { connectDB } from "@/lib/db";
 import { requireModuleAccess } from "@/lib/auth";
 import { Provider } from "@/models/Provider";
 import { Purchase } from "@/models/Purchase";
+import { SensorFuente } from "@/models/SensorFuente";
 import { ComprasClient, type PurchaseItem } from "./compras-client";
 
 export default async function ComprasPage() {
   await requireModuleAccess("compras");
   await connectDB();
 
-  const [providers, purchases] = await Promise.all([
+  const [providers, purchases, sensores] = await Promise.all([
     Provider.find({}).sort({ nombre: 1 }).lean(),
     Purchase.find({}).populate("provider").sort({ purchaseDate: -1 }).limit(500).lean(),
+    // Solo para autocompletar códigos en el detalle — Compras no toca stock.
+    SensorFuente.find({}, { codigo: 1, descripcion: 1, stockActual: 1, precio: 1 }).sort({ codigo: 1 }).lean(),
   ]);
 
   const purchaseItems: PurchaseItem[] = purchases.map((purchase) => {
@@ -42,6 +45,18 @@ export default async function ComprasPage() {
       invoiceNumber: purchase.invoiceNumber,
       purchaseOrderNumber: purchase.purchaseOrderNumber,
       notes: purchase.notes,
+      ivaAmount: purchase.ivaAmount,
+      iibbAmount: purchase.iibbAmount,
+      otherTaxAmount: purchase.otherTaxAmount,
+      items: purchase.items?.map((it) => ({
+        sensorFuenteId: it.sensorFuente ? it.sensorFuente.toString() : undefined,
+        codigo: it.codigo,
+        descripcion: it.descripcion,
+        cantidad: it.cantidad,
+        precioUnitario: it.precioUnitario,
+      })),
+      subtotal: purchase.subtotal,
+      ivaPorcentaje: purchase.ivaPorcentaje,
     };
   });
 
@@ -57,6 +72,13 @@ export default async function ComprasPage() {
       <ComprasClient
         providers={providers.map((p) => ({ id: p._id.toString(), nombre: p.nombre }))}
         purchases={purchaseItems}
+        stock={sensores.map((s) => ({
+          id: s._id.toString(),
+          codigo: s.codigo,
+          descripcion: s.descripcion,
+          stockActual: s.stockActual ?? 0,
+          precio: s.precio ?? 0,
+        }))}
       />
     </div>
   );

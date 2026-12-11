@@ -59,6 +59,7 @@ export function ItemsEditor({
   onIvaChange,
   stockYaDescontado = {},
   descuentaStock,
+  modo = "venta",
 }: {
   rows: ItemRow[];
   onChange: (rows: ItemRow[]) => void;
@@ -71,7 +72,12 @@ export function ItemsEditor({
   // false: los ítems de stock se registran pero no descuentan (interruptor
   // apagado, o venta cargada cuando estaba apagado).
   descuentaStock: boolean;
+  // "compra" (2026-12-11, Compras): mismos ítems e IVA, pero los textos
+  // hablan de lo comprado, nunca toca stock y no propone el precio de
+  // stock (es precio de venta, no de compra).
+  modo?: "venta" | "compra";
 }) {
+  const esCompra = modo === "compra";
   const listId = useId();
   const porCodigo = new Map(stock.map((s) => [s.codigo.toUpperCase(), s]));
 
@@ -87,7 +93,8 @@ export function ItemsEditor({
         sensorFuenteId: match.id,
         descripcion: row.descripcion && row.sensorFuenteId === match.id ? row.descripcion : match.descripcion,
         // El precio de stock está en dólares: solo se propone si la venta es en U$D.
-        precio: row.precio || (currency === "USD" && match.precio > 0 ? String(match.precio) : ""),
+        precio:
+          row.precio || (!esCompra && currency === "USD" && match.precio > 0 ? String(match.precio) : ""),
       });
     } else {
       update(row.key, { codigo: valor, sensorFuenteId: undefined });
@@ -109,10 +116,16 @@ export function ItemsEditor({
     <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/30 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <span className="text-sm font-medium">Detalle de lo vendido</span>
+          <span className="text-sm font-medium">{esCompra ? "Detalle de lo comprado" : "Detalle de lo vendido"}</span>
           <p className="text-xs text-muted-foreground">
-            Opcional. Elegí el código de Sensores y fuentes
-            {descuentaStock ? " para descontar stock" : " (por ahora no descuenta stock)"}, o cargá un ítem libre.
+            {esCompra ? (
+              <>Opcional. Podés elegir un código de Sensores y fuentes (no suma stock) o cargar un ítem libre.</>
+            ) : (
+              <>
+                Opcional. Elegí el código de Sensores y fuentes
+                {descuentaStock ? " para descontar stock" : " (por ahora no descuenta stock)"}, o cargá un ítem libre.
+              </>
+            )}{" "}
             Precios sin IVA, en {currency === "USD" ? "dólares" : "pesos"}.
           </p>
         </div>
@@ -143,7 +156,7 @@ export function ItemsEditor({
           {rows.map((r) => {
             const s = r.sensorFuenteId ? stock.find((x) => x.id === r.sensorFuenteId) : undefined;
             const disponible = s ? s.stockActual + (stockYaDescontado[s.id] ?? 0) : 0;
-            const falta = s && descuentaStock ? (pedidas.get(s.id) ?? 0) > disponible : false;
+            const falta = s && descuentaStock && !esCompra ? (pedidas.get(s.id) ?? 0) > disponible : false;
             const sub = (Number(r.cantidad) || 0) * (Number(r.precio) || 0);
             return (
               <div key={r.key} className="flex flex-col gap-1">
@@ -194,7 +207,9 @@ export function ItemsEditor({
                 </div>
                 <p className={`px-1 text-xs ${falta ? "text-destructive" : "text-muted-foreground"}`}>
                   {s
-                    ? !descuentaStock
+                    ? esCompra
+                      ? `Sensores y fuentes · no suma stock (stock actual ${s.stockActual})`
+                      : !descuentaStock
                       ? `Sensores y fuentes · no descuenta stock (stock actual ${s.stockActual})`
                       : falta
                       ? `Sensores y fuentes · stock disponible ${disponible}: va a quedar en negativo`

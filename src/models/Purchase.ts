@@ -11,6 +11,17 @@ export const PURCHASE_RECEIPT_STATUSES = [
 ] as const;
 export type PurchaseReceiptStatus = (typeof PURCHASE_RECEIPT_STATUSES)[number];
 
+// Ítem comprado (2026-12-11, igual que en Ventas). Precio unitario SIN IVA,
+// en la moneda de la compra. `sensorFuente` es solo referencia: Compras
+// NO toca stock.
+export interface IPurchaseItem {
+  sensorFuente?: mongoose.Types.ObjectId | null;
+  codigo: string;
+  descripcion: string;
+  cantidad: number;
+  precioUnitario: number;
+}
+
 export interface IPurchase {
   _id: mongoose.Types.ObjectId;
   provider: mongoose.Types.ObjectId;
@@ -36,8 +47,30 @@ export interface IPurchase {
   invoiceNumber?: string;
   purchaseOrderNumber?: string;
   notes?: string;
+  // Parte impositiva (2026-12-11, como Oficina en Ventas pero sin Mercado
+  // Libre). Montos en pesos, informativos: no modifican `amount`.
+  // ivaAmount se calcula si hay ivaPorcentaje; si no, se carga a mano.
+  ivaAmount?: number;
+  iibbAmount?: number;
+  otherTaxAmount?: number;
+  // Detalle de lo comprado. Con ítems, amount/usdAmount se calculan
+  // (subtotal × (1 + IVA%)); sin ítems se carga a mano como siempre.
+  items?: IPurchaseItem[];
+  subtotal?: number;
+  ivaPorcentaje?: number;
   createdAt: Date;
 }
+
+const PurchaseItemSchema = new Schema<IPurchaseItem>(
+  {
+    sensorFuente: { type: Schema.Types.ObjectId, ref: "SensorFuente", default: null },
+    codigo: { type: String, default: "", trim: true },
+    descripcion: { type: String, required: true, trim: true },
+    cantidad: { type: Number, required: true, min: 0.01 },
+    precioUnitario: { type: Number, required: true, min: 0 },
+  },
+  { _id: false }
+);
 
 const PurchaseSchema = new Schema<IPurchase>({
   provider: { type: Schema.Types.ObjectId, ref: "Provider", required: true },
@@ -59,6 +92,12 @@ const PurchaseSchema = new Schema<IPurchase>({
   invoiceNumber: String,
   purchaseOrderNumber: String,
   notes: String,
+  ivaAmount: Number,
+  iibbAmount: Number,
+  otherTaxAmount: Number,
+  items: { type: [PurchaseItemSchema], default: undefined },
+  subtotal: Number,
+  ivaPorcentaje: Number,
   createdAt: { type: Date, default: Date.now },
 });
 

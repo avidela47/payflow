@@ -1,10 +1,26 @@
 "use server";
 
+import mongoose from "mongoose";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { connectDB } from "@/lib/db";
-import { Purchase, PURCHASE_RECEIPT_STATUSES, type PurchaseReceiptStatus } from "@/models/Purchase";
+import {
+  Purchase,
+  PURCHASE_RECEIPT_STATUSES,
+  type IPurchaseItem,
+  type PurchaseReceiptStatus,
+} from "@/models/Purchase";
 import { getSession } from "@/lib/auth";
+import { ivaDentroDe, round2, subtotalItems, totalConIva } from "@/lib/venta-items";
+
+// Mismos ítems que Ventas (2026-12-11). Compras NO toca stock.
+const itemSchema = z.object({
+  sensorFuenteId: z.string().optional(),
+  codigo: z.string().trim().default(""),
+  descripcion: z.string().trim().min(1, "Hay un ítem sin descripción."),
+  cantidad: z.coerce.number().positive("La cantidad de cada ítem tiene que ser mayor a cero."),
+  precioUnitario: z.coerce.number().min(0, "El precio no puede ser negativo."),
+});
 
 const purchaseSchema = z.object({
   providerId: z.string().min(1, "Elegí un proveedor."),
@@ -20,7 +36,26 @@ const purchaseSchema = z.object({
   invoiceNumber: z.string().optional(),
   purchaseOrderNumber: z.string().optional(),
   notes: z.string().optional(),
+  // Parte impositiva — montos en pesos, todo opcional. ivaAmount solo se
+  // usa si no se eligió IVA en porcentaje.
+  ivaAmount: z.coerce.number().min(0).optional(),
+  iibbAmount: z.coerce.number().min(0).optional(),
+  otherTaxAmount: z.coerce.number().min(0).optional(),
+  ivaPorcentaje: z.coerce.number().min(0).max(100).optional(),
+  items: z.array(itemSchema).default([]),
 });
+
+type PurchaseData = z.infer<typeof purchaseSchema>;
+
+function parseItems(raw: FormDataEntryValue | null): unknown[] {
+  if (typeof raw !== "string" || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 function parsePurchaseForm(formData: FormData) {
   return purchaseSchema.safeParse({
@@ -36,32 +71,85 @@ function parsePurchaseForm(formData: FormData) {
     invoiceNumber: formData.get("invoiceNumber") || undefined,
     purchaseOrderNumber: formData.get("purchaseOrderNumber") || undefined,
     notes: formData.get("notes") || undefined,
+    ivaAmount: formData.get("ivaAmount") || undefined,
+    iibbAmount: formData.get("iibbAmount") || undefined,
+    otherTaxAmount: formData.get("otherTaxAmount") || undefined,
+    ivaPorcentaje: formData.get("ivaPorcentaje") || undefined,
+    items: parseItems(formData.get("items")),
   });
 }
 
-// Mismo criterio que Ventas/Costos Fijos: si es USD, exige monto en USD +
-// cotización y calcula el equivalente en pesos; si es ARS, exige el monto
-// directo.
-function resolveAmount(data: z.infer<typeof purchaseSchema>):
-  | { ok: true; amount: number; currency: "ARS" | "USD"; usdAmount?: number; exchangeRate?: number }
-  | { ok: false; error: string } {
+type Resolved =
+  | {
+      ok: true;
+      amount: number;
+      currency: "ARS" | "USD";
+      usdAmount?: number;
+      exchangeRate?: number;
+      items: IPurchaseItem[];
+      subtotal?: number;
+    }
+  | { ok: false; error: string };
+
+// Mismo criterio que Ventas: si es USD, exige cotización y calcula el
+// equivalente en pesos. Con ítems, el total sale de subtotal + IVA% (en la
+// moneda de la compra); sin ítems, del monto cargado a mano.
+function resolveAmount(data: PurchaseData): Resolved {
+  const items: IPurchaseItem[] = data.items.map((it) => ({
+    sensorFuente:
+      it.sensorFuenteId && mongoose.isValidObjectId(it.sensorFuenteId)
+        ? new mongoose.Types.ObjectId(it.sensorFuenteId)
+        : null,
+    codigo: it.codigo.toUpperCase(),
+    descripcion: it.descripcion,
+    cantidad: it.cantidad,
+    precioUnitario: round2(it.precioUnitario),
+  }));
+
+  if (items.length > 0) {
+    const subtotal = subtotalItems(items);
+    const total = totalConIva(subtotal, data.ivaPorcentaje);
+    if (total <= 0) return { ok: false, error: "El total de los ítems tiene que ser mayor a cero." };
+    if (data.currency === "USD") {
+      if (!data.exchangeRate) return { ok: false, error: "Falta la cotización del dólar." };
+      return {
+        ok: true,
+        amount: round2(total * data.exchangeRate),
+        currency: "USD",
+        usdAmount: total,
+        exchangeRate: data.exchangeRate,
+        items,
+        subtotal,
+      };
+    }
+    return { ok: true, amount: total, currency: "ARS", items, subtotal };
+  }
+
   if (data.currency === "USD") {
     if (!data.usdAmount || !data.exchangeRate) {
       return { ok: false, error: "Falta el monto en USD o la cotización." };
     }
     return {
       ok: true,
-      amount: Math.round(data.usdAmount * data.exchangeRate * 100) / 100,
+      amount: round2(data.usdAmount * data.exchangeRate),
       currency: "USD",
       usdAmount: data.usdAmount,
       exchangeRate: data.exchangeRate,
+      items,
     };
   }
 
   if (!data.amount) {
     return { ok: false, error: "El monto tiene que ser mayor a cero." };
   }
-  return { ok: true, amount: data.amount, currency: "ARS" };
+  return { ok: true, amount: data.amount, currency: "ARS", items };
+}
+
+// IVA en pesos: con porcentaje se calcula sobre el total en pesos; sin
+// porcentaje queda el monto cargado a mano.
+function ivaCompra(data: PurchaseData, amountArs: number): number | undefined {
+  if (data.ivaPorcentaje != null) return ivaDentroDe(amountArs, data.ivaPorcentaje);
+  return data.ivaAmount;
 }
 
 export async function createPurchase(formData: FormData) {
@@ -100,6 +188,12 @@ export async function createPurchase(formData: FormData) {
       invoiceNumber: parsed.data.invoiceNumber,
       purchaseOrderNumber: parsed.data.purchaseOrderNumber,
       notes: parsed.data.notes,
+      items: resolved.items.length > 0 ? resolved.items : undefined,
+      subtotal: resolved.subtotal,
+      ivaPorcentaje: parsed.data.ivaPorcentaje,
+      ivaAmount: ivaCompra(parsed.data, resolved.amount),
+      iibbAmount: parsed.data.iibbAmount,
+      otherTaxAmount: parsed.data.otherTaxAmount,
     });
   } catch (err) {
     console.error("createPurchase error:", err);
@@ -130,28 +224,47 @@ export async function updatePurchase(purchaseId: string, formData: FormData) {
 
   try {
     await connectDB();
-    // $set explícito (a diferencia del create) porque, al pasar de USD a
-    // ARS, necesitamos poder BORRAR usdAmount/exchangeRate viejos — con
-    // $unset, no dejándolos pegados con el valor anterior.
+    // $set/$unset explícitos: al pasar de USD a ARS, o al sacar los ítems
+    // o el IVA%, hay que BORRAR los valores viejos, no dejarlos pegados.
+    const setFields: Record<string, unknown> = {
+      provider: parsed.data.providerId,
+      purchaseDate: new Date(parsed.data.purchaseDate),
+      paymentMethod: parsed.data.paymentMethod,
+      expectedPaymentDate: parsed.data.expectedPaymentDate
+        ? new Date(parsed.data.expectedPaymentDate)
+        : undefined,
+      amount: resolved.amount,
+      currency: resolved.currency,
+      remitoNumber: parsed.data.remitoNumber,
+      invoiceNumber: parsed.data.invoiceNumber,
+      purchaseOrderNumber: parsed.data.purchaseOrderNumber,
+      notes: parsed.data.notes,
+      ivaAmount: ivaCompra(parsed.data, resolved.amount),
+      iibbAmount: parsed.data.iibbAmount,
+      otherTaxAmount: parsed.data.otherTaxAmount,
+    };
+    const unsetFields: Record<string, ""> = {};
+
+    if (resolved.currency === "USD") {
+      setFields.usdAmount = resolved.usdAmount;
+      setFields.exchangeRate = resolved.exchangeRate;
+    } else {
+      unsetFields.usdAmount = "";
+      unsetFields.exchangeRate = "";
+    }
+    if (resolved.items.length > 0) {
+      setFields.items = resolved.items;
+      setFields.subtotal = resolved.subtotal;
+    } else {
+      unsetFields.items = "";
+      unsetFields.subtotal = "";
+    }
+    if (parsed.data.ivaPorcentaje != null) setFields.ivaPorcentaje = parsed.data.ivaPorcentaje;
+    else unsetFields.ivaPorcentaje = "";
+
     await Purchase.findByIdAndUpdate(purchaseId, {
-      $set: {
-        provider: parsed.data.providerId,
-        purchaseDate: new Date(parsed.data.purchaseDate),
-        paymentMethod: parsed.data.paymentMethod,
-        expectedPaymentDate: parsed.data.expectedPaymentDate
-          ? new Date(parsed.data.expectedPaymentDate)
-          : undefined,
-        amount: resolved.amount,
-        currency: resolved.currency,
-        remitoNumber: parsed.data.remitoNumber,
-        invoiceNumber: parsed.data.invoiceNumber,
-        purchaseOrderNumber: parsed.data.purchaseOrderNumber,
-        notes: parsed.data.notes,
-        ...(resolved.currency === "USD"
-          ? { usdAmount: resolved.usdAmount, exchangeRate: resolved.exchangeRate }
-          : {}),
-      },
-      ...(resolved.currency === "ARS" ? { $unset: { usdAmount: "", exchangeRate: "" } } : {}),
+      $set: setFields,
+      ...(Object.keys(unsetFields).length > 0 ? { $unset: unsetFields } : {}),
     });
   } catch (err) {
     console.error("updatePurchase error:", err);
