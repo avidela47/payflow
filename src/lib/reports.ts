@@ -424,6 +424,23 @@ export type SalesReportDetailRow = {
   items: { codigo: string; descripcion: string; cantidad: number; precioUnitario: number }[];
 };
 
+// Cobros que caen en el mes pero son de ventas de meses anteriores
+// (2026-12-14, pedido de Ariel: ej. Mercado Libre vende hoy y cobra el mes
+// que viene). Criterio elegido por Ariel: la venta está Cobrada, su fecha
+// de venta es anterior al mes y su FECHA DE COBRO ESPERADA cae en el mes.
+// No se usa `collectedDate` porque es el día en que se tocó el botón
+// (las ventas viejas cargadas tarde tendrían el mes equivocado).
+export type SalesPriorCollectionRow = {
+  id: string;
+  clientName: string;
+  channel: "OFICINA" | "MERCADO_LIBRE";
+  saleDateISO: string;
+  expectedCollectionDateISO: string;
+  paymentMethod?: string;
+  amount: number;
+  invoiceNumber?: string;
+};
+
 export type SalesReportResult = {
   periodISO: string;
   periodLabel: string;
@@ -436,6 +453,10 @@ export type SalesReportResult = {
   byPaymentMethod: SalesPaymentMethodRow[];
   channelBreakdown: SalesChannelBreakdown;
   detail: SalesReportDetailRow[];
+  priorCollections: SalesPriorCollectionRow[];
+  priorCollectedAmount: number;
+  // Cobradas del mes + cobros de meses anteriores que caen en este mes.
+  totalCollectedInMonth: number;
 };
 
 export async function getSalesReport(periodISO: string): Promise<SalesReportResult> {
@@ -543,6 +564,34 @@ export async function getSalesReport(periodISO: string): Promise<SalesReportResu
 
   const byPaymentMethod = Array.from(methodMap.values()).sort((a, b) => b.amount - a.amount);
 
+  const priorSales = await Sale.find({
+    saleDate: { $lt: from },
+    collected: true,
+    expectedCollectionDate: { $gte: from, $lt: to },
+  })
+    .populate("client")
+    .sort({ expectedCollectionDate: 1, saleDate: 1 })
+    .lean();
+
+  let priorCollectedAmount = 0;
+  const priorCollections: SalesPriorCollectionRow[] = priorSales.map((sale) => {
+    const clientDoc =
+      sale.client && typeof sale.client === "object" && "nombre" in sale.client
+        ? (sale.client as unknown as { nombre: string })
+        : null;
+    priorCollectedAmount += sale.amount;
+    return {
+      id: sale._id.toString(),
+      clientName: clientDoc?.nombre ?? "Cliente eliminado",
+      channel: sale.channel ?? "OFICINA",
+      saleDateISO: sale.saleDate.toISOString().slice(0, 10),
+      expectedCollectionDateISO: sale.expectedCollectionDate!.toISOString().slice(0, 10),
+      paymentMethod: sale.paymentMethod,
+      amount: sale.amount,
+      invoiceNumber: sale.invoiceNumber,
+    };
+  });
+
   const channelBreakdown: SalesChannelBreakdown = {
     mercadoLibre: {
       count: mlCount,
@@ -576,6 +625,9 @@ export async function getSalesReport(periodISO: string): Promise<SalesReportResu
     byPaymentMethod,
     channelBreakdown,
     detail,
+    priorCollections,
+    priorCollectedAmount,
+    totalCollectedInMonth: collectedAmount + priorCollectedAmount,
   };
 }
 

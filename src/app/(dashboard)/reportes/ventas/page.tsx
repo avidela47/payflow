@@ -113,6 +113,27 @@ export default async function ReporteVentasPage({
         </Card>
       </div>
 
+      {report.priorCollections.length > 0 && (
+        <Card>
+          <CardContent className="flex flex-wrap items-center justify-between gap-4 pt-6">
+            <div>
+              <p className="text-sm text-muted-foreground">Cobros de meses anteriores</p>
+              <p className="text-xl font-semibold text-success">
+                + {formatCurrency(report.priorCollectedAmount)}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {report.priorCollections.length} venta(s) con cobro esperado en este mes
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="text-sm text-muted-foreground">Total cobrado en el mes</p>
+              <p className="text-2xl font-semibold">{formatCurrency(report.totalCollectedInMonth)}</p>
+              <p className="text-xs text-muted-foreground">Cobradas del mes + meses anteriores</p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {report.totalAmount > 0 && (
         <Card>
           <CardContent className="pt-6">
@@ -271,6 +292,54 @@ export default async function ReporteVentasPage({
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {report.priorCollections.length > 0 && estado !== "pendientes" && (
+        <div>
+          <p className="mb-2 text-sm font-medium">Cobros de ventas de meses anteriores</p>
+          <Table compact>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Cliente</TableHead>
+                <TableHead>Vendida / cobro</TableHead>
+                <TableHead>Forma de pago</TableHead>
+                <TableHead>Factura</TableHead>
+                <TableHead className="text-right">Monto</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {report.priorCollections.map((entry) => (
+                <TableRow key={entry.id}>
+                  <TableCell className="font-medium">
+                    {entry.clientName}
+                    <div className="text-xs font-normal text-muted-foreground">
+                      {channelLabel(entry.channel)}
+                    </div>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {fmtFecha(entry.saleDateISO)}
+                    <div className="text-muted-foreground">
+                      Cobro: {fmtFecha(entry.expectedCollectionDateISO)}
+                    </div>
+                  </TableCell>
+                  <TableCell>{entry.paymentMethod ?? "—"}</TableCell>
+                  <TableCell className="whitespace-nowrap">{entry.invoiceNumber ?? "—"}</TableCell>
+                  <TableCell className="whitespace-nowrap text-right">
+                    {formatCurrency(entry.amount)}
+                  </TableCell>
+                </TableRow>
+              ))}
+              <TableRow>
+                <TableCell colSpan={4} className="font-medium">
+                  Total
+                </TableCell>
+                <TableCell className="whitespace-nowrap text-right font-medium">
+                  {formatCurrency(report.priorCollectedAmount)}
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
         </div>
       )}
 

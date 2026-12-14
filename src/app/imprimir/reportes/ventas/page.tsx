@@ -181,6 +181,24 @@ export default async function ImprimirReporteVentasPage({
         ))}
       </section>
 
+      {/* 2026-12-14: cobros de ventas de meses anteriores con cobro esperado en este mes */}
+      {report.priorCollections.length > 0 && (
+        <section className="mt-3 flex items-center justify-between rounded border border-gray-300 px-3 py-2 text-sm">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Cobros de meses anteriores</p>
+            <p className="whitespace-nowrap text-base font-bold tabular-nums">+ {fmt(report.priorCollectedAmount)}</p>
+            <p className="text-[11px] text-gray-500">
+              {report.priorCollections.length} {report.priorCollections.length === 1 ? "venta" : "ventas"}
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Total cobrado en el mes</p>
+            <p className="whitespace-nowrap text-lg font-bold tabular-nums">{fmt(report.totalCollectedInMonth)}</p>
+            <p className="text-[11px] text-gray-500">Cobradas del mes + meses anteriores</p>
+          </div>
+        </section>
+      )}
+
       {/* Formas de pago + canales, lado a lado */}
       <section className="mt-4 grid grid-cols-1 gap-3 text-xs sm:grid-cols-3 print:grid-cols-3">
         <div className="break-inside-avoid">
@@ -219,6 +237,45 @@ export default async function ImprimirReporteVentasPage({
           </div>
         ))}
       </section>
+
+      {report.priorCollections.length > 0 && estado !== "pendientes" && (
+        <section className="mt-5 break-inside-avoid">
+          <p className="mb-1 text-sm font-semibold">Cobros de ventas de meses anteriores</p>
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="bg-gray-900 text-left text-white">
+                <th className={th}>Vendida</th>
+                <th className={th}>Cobro</th>
+                <th className={th}>Cliente</th>
+                <th className={th}>Pago</th>
+                <th className={th}>Factura</th>
+                <th className={`${th} text-right`}>Monto</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.priorCollections.map((e) => (
+                <tr key={e.id} className="border-b border-gray-200">
+                  <td className={`${td} whitespace-nowrap`}>{fmtFecha(e.saleDateISO)}</td>
+                  <td className={`${td} whitespace-nowrap`}>{fmtFecha(e.expectedCollectionDateISO)}</td>
+                  <td className={td}>
+                    <p className="font-medium">{e.clientName}</p>
+                    <p className="text-[10px] text-gray-500">{channelLabel(e.channel)}</p>
+                  </td>
+                  <td className={td}>{e.paymentMethod ?? "—"}</td>
+                  <td className={`${td} whitespace-nowrap`}>{e.invoiceNumber ?? "—"}</td>
+                  <td className={`${td} whitespace-nowrap text-right tabular-nums`}>{fmt(e.amount)}</td>
+                </tr>
+              ))}
+              <tr className="border-t-2 border-gray-900 font-bold">
+                <td colSpan={5} className={`${td} text-right`}>
+                  Total cobros de meses anteriores
+                </td>
+                <td className={`${td} whitespace-nowrap text-right tabular-nums`}>{fmt(report.priorCollectedAmount)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      )}
 
       {/* Detalle cronológico */}
       <section className="mt-5">
