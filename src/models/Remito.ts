@@ -4,9 +4,8 @@ import { REMITO_ESTADOS, type RemitoEstado } from "@/lib/remito-estados";
 // Segundo módulo de "Comercial Planta" (ver planificacion/fusion-gestion-
 // luminarias.md). Documento de entrega pura — nunca mueve stock (eso lo
 // hace Despacho) ni tiene montos (es papelería, no factura), igual que el
-// original. No es editable después de creado: solo cambia de estado o se
-// borra, igual que el original (que tampoco tiene una pantalla de editar
-// remito).
+// original. Desde el 2026-12-15 se puede editar después de creado
+// (updateRemito: conserva número y estado).
 //
 // numeroOrden ahora es el snapshot de texto de una Orden de Trabajo real
 // (ref OrdenTrabajo vía ordenTrabajoId), conectado el 2026-11-23 — mismo

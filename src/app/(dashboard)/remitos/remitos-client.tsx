@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Eye, Plus, Printer, Search, Trash2 } from "lucide-react";
+import { Eye, Pencil, Plus, Printer, Search, Trash2 } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -26,7 +26,7 @@ import {
   remitoEstadoBadgeVariant,
   type RemitoEstado,
 } from "@/lib/remito-estados";
-import { createRemito, updateRemitoEstado, deleteRemito } from "./actions";
+import { createRemito, updateRemito, updateRemitoEstado, deleteRemito } from "./actions";
 
 export type LineaRemitoItem = {
   codigo?: string;
@@ -41,6 +41,9 @@ export type RemitoItem = {
   fechaISO: string;
   clientId?: string;
   razonSocial: string;
+  presupuestoId?: string;
+  ordenTrabajoId?: string;
+  reparacionId?: string;
   numeroPresupuesto?: string;
   numeroOrden?: string;
   numeroReparacion?: string;
@@ -75,36 +78,55 @@ export type ReparacionOption = {
   razonSocial: string;
 };
 
-const LINEA_VACIA: LineaRemitoItem = { codigo: "", descripcion: "", cantidad: 1, unidad: "unidad" };
+// En el formulario la cantidad se guarda como texto (lo que tipea el
+// usuario) y se convierte a número recién al grabar. Antes era un número
+// controlado en un campo muy angosto: al borrar quedaba "0", al tipear
+// sobre el 1 inicial quedaba "11", y la rueda del mouse la cambiaba sin
+// que se viera (bug reportado por Ariel el 2026-12-15).
+type LineaForm = Omit<LineaRemitoItem, "cantidad"> & { cantidad: string };
 
-// ---------- formulario de creación (contenido del Dialog) ----------
-//
-// Un remito no se edita después de creado — igual que el original, que
-// tampoco tiene pantalla de edición, solo cambia de estado (desplegable
-// en la fila) o se borra.
+const LINEA_VACIA: LineaForm = { codigo: "", descripcion: "", cantidad: "1", unidad: "unidad" };
+
+function aLineaForm(l: { codigo?: string; descripcion: string; cantidad: number; unidad?: string }): LineaForm {
+  return {
+    codigo: l.codigo ?? "",
+    descripcion: l.descripcion,
+    cantidad: String(l.cantidad ?? ""),
+    unidad: l.unidad || "unidad",
+  };
+}
+
+function parseCantidad(valor: string): number {
+  return Number(valor.trim().replace(",", "."));
+}
+
+// ---------- formulario de alta / edición (contenido del Dialog) ----------
 
 function RemitoForm({
   clientes,
   presupuestos,
   ordenesTrabajo,
   reparaciones,
+  inicial,
   onDone,
 }: {
   clientes: ClienteOption[];
   presupuestos: PresupuestoOption[];
   ordenesTrabajo: OrdenTrabajoOption[];
   reparaciones: ReparacionOption[];
+  inicial?: RemitoItem;
   onDone: () => void;
 }) {
   const router = useRouter();
+  const editando = Boolean(inicial);
   const [saving, setSaving] = useState(false);
-  const [clientId, setClientId] = useState("");
-  const [razonSocial, setRazonSocial] = useState("");
-  const [presupuestoId, setPresupuestoId] = useState("");
-  const [numeroPresupuesto, setNumeroPresupuesto] = useState("");
-  const [ordenTrabajoId, setOrdenTrabajoId] = useState("");
-  const [reparacionId, setReparacionId] = useState("");
-  const [lineas, setLineas] = useState<LineaRemitoItem[]>([]);
+  const [clientId, setClientId] = useState(inicial?.clientId ?? "");
+  const [razonSocial, setRazonSocial] = useState(inicial?.razonSocial ?? "");
+  const [presupuestoId, setPresupuestoId] = useState(inicial?.presupuestoId ?? "");
+  const [numeroPresupuesto, setNumeroPresupuesto] = useState(inicial?.numeroPresupuesto ?? "");
+  const [ordenTrabajoId, setOrdenTrabajoId] = useState(inicial?.ordenTrabajoId ?? "");
+  const [reparacionId, setReparacionId] = useState(inicial?.reparacionId ?? "");
+  const [lineas, setLineas] = useState<LineaForm[]>(() => (inicial ? inicial.lineas.map(aLineaForm) : []));
 
   // Mismo respaldo que en Despachos: los presupuestos migrados desde
   // Gestión de Luminarias no tienen clientId, así que si no matchea por
@@ -126,7 +148,8 @@ function RemitoForm({
     setRazonSocial(c ? c.razonSocial || c.nombre : "");
     setPresupuestoId("");
     setNumeroPresupuesto("");
-    setLineas([]);
+    // Al editar no se borran los ítems ya cargados por cambiar de cliente.
+    if (!editando) setLineas([]);
   }
 
   function seleccionarPresupuesto(id: string) {
@@ -134,13 +157,11 @@ function RemitoForm({
     const p = presupuestos.find((pr) => pr.id === id);
     setNumeroPresupuesto(p?.numero ?? "");
     if (p) {
-      setLineas(
-        p.lineas.map((l) => ({ codigo: l.codigo, descripcion: l.descripcion, cantidad: l.cantidad, unidad: "unidad" }))
-      );
+      setLineas(p.lineas.map(aLineaForm));
     }
   }
 
-  function actualizarLinea(index: number, campo: keyof LineaRemitoItem, valor: string | number) {
+  function actualizarLinea(index: number, campo: keyof LineaForm, valor: string) {
     setLineas((prev) => prev.map((l, i) => (i === index ? { ...l, [campo]: valor } : l)));
   }
 
@@ -154,7 +175,9 @@ function RemitoForm({
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!clientId) {
+    // Los remitos migrados pueden no tener clientId: al editarlos alcanza
+    // con la razón social que ya traen.
+    if (!clientId && !(editando && razonSocial.trim())) {
       toast.error("Seleccioná un cliente.");
       return;
     }
@@ -162,10 +185,20 @@ function RemitoForm({
       toast.error("Agregá al menos un ítem.");
       return;
     }
+    const lineasFinal: LineaRemitoItem[] = [];
+    for (let i = 0; i < lineas.length; i++) {
+      const l = lineas[i];
+      const cantidad = parseCantidad(l.cantidad);
+      if (!Number.isFinite(cantidad) || cantidad < 1) {
+        toast.error(`Revisá la cantidad del ítem ${i + 1} (tiene que ser 1 o más).`);
+        return;
+      }
+      lineasFinal.push({ ...l, cantidad });
+    }
     setSaving(true);
     const formData = new FormData(e.currentTarget);
-    formData.set("lineasJson", JSON.stringify(lineas));
-    const result = await createRemito(formData);
+    formData.set("lineasJson", JSON.stringify(lineasFinal));
+    const result = inicial ? await updateRemito(inicial.id, formData) : await createRemito(formData);
     setSaving(false);
 
     if (!result.ok) {
@@ -173,7 +206,7 @@ function RemitoForm({
       return;
     }
 
-    toast.success("Remito creado.");
+    toast.success(editando ? "Remito actualizado." : "Remito creado.");
     router.refresh();
     onDone();
   }
@@ -182,13 +215,20 @@ function RemitoForm({
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="fecha">Fecha</Label>
-        <Input id="fecha" name="fecha" type="date" defaultValue={new Date().toISOString().slice(0, 10)} />
+        <Input
+          id="fecha"
+          name="fecha"
+          type="date"
+          defaultValue={inicial?.fechaISO ?? new Date().toISOString().slice(0, 10)}
+        />
       </div>
 
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="clientSelect">Cliente</Label>
         <Select id="clientSelect" value={clientId} onChange={(e) => seleccionarCliente(e.target.value)}>
-          <option value="">Seleccionar cliente...</option>
+          <option value="">
+            {editando && !clientId && razonSocial ? razonSocial : "Seleccionar cliente..."}
+          </option>
           {clientes.map((c) => (
             <option key={c.id} value={c.id}>
               {c.nombre}
@@ -277,19 +317,20 @@ function RemitoForm({
                   onChange={(e) => actualizarLinea(index, "codigo", e.target.value)}
                 />
                 <Input
-                  className="sm:col-span-6"
+                  className="sm:col-span-5"
                   placeholder="Descripción"
                   value={linea.descripcion}
                   onChange={(e) => actualizarLinea(index, "descripcion", e.target.value)}
                 />
                 <Input
-                  className="sm:col-span-1"
-                  type="number"
-                  min={1}
-                  step={1}
+                  className="text-right sm:col-span-2"
+                  type="text"
+                  inputMode="numeric"
                   placeholder="Cant."
+                  aria-label="Cantidad"
                   value={linea.cantidad}
-                  onChange={(e) => actualizarLinea(index, "cantidad", Number(e.target.value))}
+                  onFocus={(e) => e.currentTarget.select()}
+                  onChange={(e) => actualizarLinea(index, "cantidad", e.target.value.replace(/[^0-9.,]/g, ""))}
                 />
                 <Input
                   className="sm:col-span-2"
@@ -315,7 +356,7 @@ function RemitoForm({
 
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="notas">Notas</Label>
-        <Textarea id="notas" name="notas" rows={2} />
+        <Textarea id="notas" name="notas" rows={2} defaultValue={inicial?.notas ?? ""} />
       </div>
 
       <div className="flex justify-end gap-2">
@@ -323,7 +364,7 @@ function RemitoForm({
           Cancelar
         </Button>
         <Button type="submit" disabled={saving}>
-          {saving ? "Guardando..." : "Crear remito"}
+          {saving ? "Guardando..." : editando ? "Guardar cambios" : "Crear remito"}
         </Button>
       </div>
     </form>
@@ -348,7 +389,11 @@ export function RemitosClient({
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [creatingOpen, setCreatingOpen] = useState(false);
+  // El <dialog> deja el formulario montado aunque esté cerrado: sin esta
+  // key, "Nuevo remito" reabría con los ítems del remito anterior.
+  const [nuevoKey, setNuevoKey] = useState(0);
   const [viewTarget, setViewTarget] = useState<RemitoItem | null>(null);
+  const [editTarget, setEditTarget] = useState<RemitoItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<RemitoItem | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [cambiandoEstadoId, setCambiandoEstadoId] = useState<string | null>(null);
@@ -404,7 +449,12 @@ export function RemitosClient({
             className="pl-9"
           />
         </div>
-        <Button onClick={() => setCreatingOpen(true)}>
+        <Button
+          onClick={() => {
+            setNuevoKey((k) => k + 1);
+            setCreatingOpen(true);
+          }}
+        >
           <Plus className="h-4 w-4" />
           Nuevo remito
         </Button>
@@ -472,6 +522,15 @@ export function RemitosClient({
                     onClick={() => setViewTarget(item)}
                   >
                     <Eye className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-muted-foreground hover:bg-muted"
+                    title="Editar"
+                    onClick={() => setEditTarget(item)}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
                   </Button>
                   <Button
                     size="sm"
@@ -545,6 +604,17 @@ export function RemitosClient({
               <Button variant="outline" onClick={() => setViewTarget(null)}>
                 Cerrar
               </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setEditTarget(viewTarget);
+                  setViewTarget(null);
+                }}
+              >
+                <Pencil className="h-4 w-4" />
+                Editar
+              </Button>
               <Link href={`/imprimir/remitos/${viewTarget.id}`} target="_blank">
                 <Button type="button">
                   <Printer className="h-4 w-4" />
@@ -558,12 +628,34 @@ export function RemitosClient({
 
       <Dialog open={creatingOpen} onOpenChange={setCreatingOpen} title="Nuevo remito" className="max-w-2xl">
         <RemitoForm
+          key={nuevoKey}
           clientes={clientes}
           presupuestos={presupuestos}
           ordenesTrabajo={ordenesTrabajo}
           reparaciones={reparaciones}
           onDone={() => setCreatingOpen(false)}
         />
+      </Dialog>
+
+      <Dialog
+        open={editTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditTarget(null);
+        }}
+        title={editTarget ? `Editar remito ${editTarget.numero}` : ""}
+        className="max-w-2xl"
+      >
+        {editTarget && (
+          <RemitoForm
+            key={editTarget.id}
+            clientes={clientes}
+            presupuestos={presupuestos}
+            ordenesTrabajo={ordenesTrabajo}
+            reparaciones={reparaciones}
+            inicial={editTarget}
+            onDone={() => setEditTarget(null)}
+          />
+        )}
       </Dialog>
 
       <Dialog

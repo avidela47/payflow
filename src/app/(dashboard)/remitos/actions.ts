@@ -105,9 +105,82 @@ export async function createRemito(formData: FormData) {
   return { ok: true };
 }
 
-// Cambio rápido de estado desde el desplegable de la fila — un remito no
-// se edita después de creado (igual que el original, que tampoco tiene
-// pantalla de edición), solo cambia de estado o se borra.
+// Edición de un remito ya grabado (pedido de Ariel, 2026-12-15): antes no
+// se podía editar, solo cambiar de estado o borrar. Conserva número y
+// estado; recalcula los snapshots de OT/Reparación igual que al crear.
+export async function updateRemito(id: string, formData: FormData) {
+  const session = await getSession();
+  if (!session?.user) {
+    return { ok: false, error: "No autenticado." };
+  }
+
+  const parsed = parseRemitoForm(formData);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos inválidos." };
+  }
+
+  try {
+    await connectDB();
+
+    let numeroOrden = "";
+    if (parsed.data.ordenTrabajoId) {
+      const orden = await OrdenTrabajo.findById(parsed.data.ordenTrabajoId);
+      if (!orden) {
+        return { ok: false, error: "La Orden de Trabajo elegida ya no existe." };
+      }
+      numeroOrden = orden.numero;
+    }
+
+    let numeroReparacion = "";
+    if (parsed.data.reparacionId) {
+      const reparacion = await Reparacion.findById(parsed.data.reparacionId);
+      if (!reparacion) {
+        return { ok: false, error: "La Reparación elegida ya no existe." };
+      }
+      numeroReparacion = reparacion.numero;
+    }
+
+    const d = parsed.data;
+    const item = await Remito.findByIdAndUpdate(
+      id,
+      {
+        $set: {
+          fecha: d.fecha,
+          razonSocial: d.razonSocial,
+          numeroPresupuesto: d.numeroPresupuesto ?? "",
+          numeroOrden,
+          numeroReparacion,
+          notas: d.notas ?? "",
+          lineas: d.lineas,
+          ...(d.clientId ? { clientId: d.clientId } : {}),
+          ...(d.presupuestoId ? { presupuestoId: d.presupuestoId } : {}),
+          ...(d.ordenTrabajoId ? { ordenTrabajoId: d.ordenTrabajoId } : {}),
+          ...(d.reparacionId ? { reparacionId: d.reparacionId } : {}),
+        },
+        $unset: {
+          ...(d.clientId ? {} : { clientId: 1 }),
+          ...(d.presupuestoId ? {} : { presupuestoId: 1 }),
+          ...(d.ordenTrabajoId ? {} : { ordenTrabajoId: 1 }),
+          ...(d.reparacionId ? {} : { reparacionId: 1 }),
+        },
+      },
+      { runValidators: true }
+    );
+    if (!item) {
+      return { ok: false, error: "El remito ya no existe." };
+    }
+  } catch (err) {
+    console.error("updateRemito error:", err);
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: `No se pudo guardar: ${message}` };
+  }
+
+  revalidatePath("/remitos");
+  revalidatePath(`/imprimir/remitos/${id}`);
+  return { ok: true };
+}
+
+// Cambio rápido de estado desde el desplegable de la fila.
 export async function updateRemitoEstado(id: string, estado: string) {
   const session = await getSession();
   if (!session?.user) {
