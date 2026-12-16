@@ -50,8 +50,8 @@ const ACCESS_GROUPS: Record<string, RestrictableModule[]> = {
   // Melina tienen el grupo "proyectos".
   procesos: ["procesos"],
   // 2026-12-16: Licitaciones se mudó de FINANZAS a COMERCIAL en el sidebar,
-  // pero va como grupo aparte (no dentro de "comercial"): Lionel la ve y
-  // Sofía, que tiene "comercial", no.
+  // pero va como grupo aparte (no dentro de "comercial"). La ven Lionel y
+  // Sofía (sofia-licitaciones.ts).
   licitaciones: ["licitaciones"],
 };
 
@@ -76,7 +76,7 @@ const USERS_TO_CREATE: UserToCreate[] = [
     email: "sofia",
     password: "Sofia2026$",
     role: "ACCOUNTANT",
-    allowedGroups: ["proyectos", "comercial", "utilidades", "procesos"],
+    allowedGroups: ["proyectos", "comercial", "licitaciones", "utilidades", "procesos"],
   },
   {
     name: "Candelaria",
