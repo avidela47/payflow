@@ -17,6 +17,7 @@ import { PettyCashMovement } from "@/models/PettyCash";
 import { Reparacion } from "@/models/Reparacion";
 import { Vale } from "@/models/Vale";
 import { Licitacion } from "@/models/Licitacion";
+import { cargarVacaciones } from "@/lib/vacaciones-datos";
 import { getComercialPlantaReport, getProduccionReport, getStockReport, currentPeriodString } from "@/lib/reports";
 import {
   Users,
@@ -114,6 +115,44 @@ function formatUsd(value: number): string {
 // decorativo y se reserva para estado real — success/warning/destructive,
 // como en `captionTone` de Cheques más abajo y en `alerts`. Ninguna
 // lógica de datos cambia acá, solo las clases de Tailwind.
+// Vacaciones debajo de los accesos directos (2026-12-16, pedido de Ariel):
+// solo las personas que están de vacaciones HOY, con el mismo texto que la
+// lista del módulo Vacaciones ("17 dic al 24 dic y 23 feb al 26 feb · 12
+// días"). Lo ve todo el que entra al Dashboard, aunque tenga bloqueado el
+// módulo (confirmado por Ariel): es solo lectura, editar sigue en el módulo.
+function vacParse(s: string) {
+  const [y, m, d] = s.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+function vacDias(p: { desde: string; hasta: string }) {
+  return Math.round((vacParse(p.hasta).getTime() - vacParse(p.desde).getTime()) / 86_400_000) + 1;
+}
+function vacFecha(s: string) {
+  return vacParse(s).toLocaleDateString("es-AR", { day: "numeric", month: "short" }).replace(".", "");
+}
+async function vacacionesDeHoy() {
+  // Día de hoy en Argentina como "YYYY-MM-DD" (el VPS corre en UTC).
+  const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
+  try {
+    const fichas = await cargarVacaciones();
+    return fichas
+      .filter((f) => f.periodos.some((p) => p.desde <= hoy && hoy <= p.hasta))
+      .map((f) => {
+        const total = f.periodos.reduce((acc, p) => acc + vacDias(p), 0);
+        return {
+          id: f.id,
+          nombre: f.nombreCorto,
+          color: f.color,
+          texto: `${f.periodos.map((p) => `${vacFecha(p.desde)} al ${vacFecha(p.hasta)}`).join(" y ")} · ${total} ${total === 1 ? "día" : "días"}`,
+        };
+      });
+  } catch (err) {
+    // Si falla la lectura no tiene que tirar abajo el Dashboard entero.
+    console.error("Dashboard: no se pudieron leer las vacaciones", err);
+    return [];
+  }
+}
+
 export default async function DashboardPage() {
   await connectDB();
   const session = await getSession();
@@ -128,6 +167,8 @@ export default async function DashboardPage() {
   // sacamos de la vista las tarjetas/alertas/gráficos/accesos que exponen
   // datos de un módulo al que este usuario puntual no tiene acceso.
   const restrictedModules = session?.user?.restrictedModules ?? [];
+
+  const vacaciones = await vacacionesDeHoy();
 
   const now = new Date();
   const periodStart = startOfMonth(now);
@@ -1034,6 +1075,19 @@ export default async function DashboardPage() {
               </a>
             </Button>
           </div>
+          {vacaciones.length > 0 && (
+            <div className="flex max-w-md flex-col items-end gap-1.5">
+              {vacaciones.map((v) => (
+                <div key={v.id} className="flex items-start gap-2 rounded-md bg-muted px-3 py-1.5 text-xs">
+                  <span className="mt-0.5 h-3 w-3 flex-none rounded-sm" style={{ background: v.color }} />
+                  <div className="flex flex-col">
+                    <span className="font-semibold">{v.nombre}</span>
+                    <span className="text-muted-foreground">{v.texto}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

@@ -264,8 +264,18 @@ const navItems: NavItem[] = [
   { href: "/ventas", label: "Ventas", icon: TrendingUp, roles: ["OWNER", "ACCOUNTANT"], moduleKey: "ventas", section: "COMERCIAL" },
   { href: "/compras", label: "Compras", icon: ShoppingCart, roles: ["OWNER", "ACCOUNTANT"], moduleKey: "compras", section: "COMERCIAL" },
   {
+    // 2026-12-16, pedido de Ariel: Licitaciones pasa de FINANZAS a
+    // COMERCIAL. Mismo moduleKey, así que los accesos no cambian.
+    href: "/licitaciones",
+    label: "Licitaciones",
+    icon: Gavel,
+    roles: ["OWNER", "ACCOUNTANT"],
+    moduleKey: "licitaciones",
+    section: "COMERCIAL",
+  },
+  {
     href: "/empleados",
-    label: "Empleados",
+    label: "Legajo de empleado",
     icon: Users,
     roles: ["OWNER", "ACCOUNTANT"],
     moduleKey: "empleados",
@@ -317,14 +327,6 @@ const navItems: NavItem[] = [
     icon: Plane,
     roles: ["OWNER", "ACCOUNTANT"],
     moduleKey: "viaticos",
-    section: "FINANZAS",
-  },
-  {
-    href: "/licitaciones",
-    label: "Licitaciones",
-    icon: Gavel,
-    roles: ["OWNER", "ACCOUNTANT"],
-    moduleKey: "licitaciones",
     section: "FINANZAS",
   },
   {

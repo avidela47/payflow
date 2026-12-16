@@ -38,7 +38,7 @@ const ACCESS_GROUPS: Record<string, RestrictableModule[]> = {
   // restringibles (antes no tenían moduleKey y eran siempre visibles) —
   // Ariel pidió poder sacarle este acceso a usuarios puntuales.
   comercial: ["clientes", "proveedores", "ventas", "compras"],
-  finanzas: ["empleados", "sueldos", "costos-fijos", "pagos", "cheques", "caja-chica", "viaticos", "licitaciones", "vacaciones"],
+  finanzas: ["empleados", "sueldos", "costos-fijos", "pagos", "cheques", "caja-chica", "viaticos", "vacaciones"],
   utilidades: ["vault"], // Agenda/Calendario/Notas: sin moduleKey, siempre visibles
   produccion: ["componentes", "recetas", "fabricar", "movimientos-componentes", "proyectos"],
   stock: ["sensores", "luminarias", "herramientas", "materiales"],
@@ -49,6 +49,10 @@ const ACCESS_GROUPS: Record<string, RestrictableModule[]> = {
   // y Sofía (los fullAccess lo tienen por ser fullAccess), y Francisco/
   // Melina tienen el grupo "proyectos".
   procesos: ["procesos"],
+  // 2026-12-16: Licitaciones se mudó de FINANZAS a COMERCIAL en el sidebar,
+  // pero va como grupo aparte (no dentro de "comercial"): Lionel la ve y
+  // Sofía, que tiene "comercial", no.
+  licitaciones: ["licitaciones"],
 };
 
 type UserToCreate = {
@@ -112,7 +116,7 @@ const USERS_TO_CREATE: UserToCreate[] = [
     email: "lionel",
     password: "Lionel2026$",
     role: "ACCOUNTANT",
-    allowedGroups: ["reportes", "comercial", "utilidades", "produccion", "stock", "comercialPlanta"],
+    allowedGroups: ["reportes", "comercial", "licitaciones", "utilidades", "produccion", "stock", "comercialPlanta"],
   },
   {
     name: "Cristian",
