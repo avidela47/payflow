@@ -1056,7 +1056,11 @@ export default async function DashboardPage() {
           <p className="text-sm text-muted-foreground">{formatFullDate(now)}</p>
           {/* Accesos directos pedidos por Ariel (2026-11-19): links externos
               rápidos a la web de ITELSA y a Xubio, debajo de la fecha. */}
-          <div className="flex gap-2">
+          {/* Grilla de 3 columnas para que el bloque de Vacaciones arranque
+              justo debajo de Xubio (pedido de Ariel, 2026-12-16). "w-0 min-w-full"
+              hace que el bloque ocupe exactamente el ancho de Xubio + Matriz 88
+              sin estirar la grilla: si el texto es largo, baja de renglón. */}
+          <div className="grid grid-cols-[auto_auto_auto] gap-x-2 gap-y-3">
             <Button asChild variant="outline" size="sm">
               <a href="https://itelsasas.com" target="_blank" rel="noopener noreferrer">
                 Itelsa Web
@@ -1075,24 +1079,24 @@ export default async function DashboardPage() {
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
             </Button>
-          </div>
-          {vacaciones.length > 0 && (
-            <div className="flex max-w-md flex-col items-end gap-1.5">
-              <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-                <TreePalm className="h-3.5 w-3.5 text-primary" />
-                Vacaciones
-              </p>
-              {vacaciones.map((v) => (
-                <div key={v.id} className="flex items-start gap-2 rounded-md bg-muted px-3 py-1.5 text-xs">
-                  <span className="mt-0.5 h-3 w-3 flex-none rounded-sm" style={{ background: v.color }} />
-                  <div className="flex flex-col">
-                    <span className="font-semibold">{v.nombre}</span>
-                    <span className="text-muted-foreground">{v.texto}</span>
+            {vacaciones.length > 0 && (
+              <div className="col-span-2 col-start-2 flex w-0 min-w-full flex-col gap-1.5">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                  <TreePalm className="h-3.5 w-3.5 text-primary" />
+                  Vacaciones
+                </p>
+                {vacaciones.map((v) => (
+                  <div key={v.id} className="flex items-start gap-2 rounded-md bg-muted px-3 py-1.5 text-xs">
+                    <span className="mt-0.5 h-3 w-3 flex-none rounded-sm" style={{ background: v.color }} />
+                    <div className="flex flex-col">
+                      <span className="font-semibold">{v.nombre}</span>
+                      <span className="text-muted-foreground">{v.texto}</span>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
