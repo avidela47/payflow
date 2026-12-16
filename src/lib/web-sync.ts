@@ -16,7 +16,13 @@ import { SensorFuente } from "@/models/SensorFuente";
 //   WEB_SYNC_URL=http://127.0.0.1:5000   (backend de la web, mismo VPS)
 //   WEB_SYNC_KEY=<la misma clave que PAYFLOW_SYNC_KEY en la web>
 
-export type WebSyncItem = { code: string; priceUSD: number; stock: number };
+// priceUSD queda afuera si en PayFlow es 0 o no es un número: nunca se le
+// manda a la web un precio 0 (pedido de Ariel, 2026-12-16). El stock sí va.
+export type WebSyncItem = { code: string; priceUSD?: number; stock: number };
+
+export function precioValido(precio: unknown): precio is number {
+  return typeof precio === "number" && Number.isFinite(precio) && precio > 0;
+}
 export type WebSyncResult = {
   ok: boolean;
   actualizados?: string[];
@@ -40,6 +46,7 @@ export async function enviarItemsAWeb(items: WebSyncItem[]): Promise<WebSyncResu
   const cfg = config();
   if (!cfg) return { ok: false, error: "Sincronización con la web apagada (faltan WEB_SYNC_URL/WEB_SYNC_KEY)." };
   if (items.length === 0) return { ok: true, actualizados: [] };
+  items = items.map(({ priceUSD, ...rest }) => (precioValido(priceUSD) ? { ...rest, priceUSD } : rest));
   try {
     const res = await fetch(`${cfg.url}/api/sync/products`, {
       method: "PUT",
