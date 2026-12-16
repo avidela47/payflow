@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { connectDB } from "@/lib/db";
 import { SensorFuente } from "@/models/SensorFuente";
-import { enviarItemsAWeb, webSyncActivo } from "@/lib/web-sync";
+import { enviarItemsAWeb, precioValido, webSyncActivo } from "@/lib/web-sync";
 
 // Compara Stock → Sensores y fuentes de PayFlow con los productos de la web
 // (itelsasas.com), emparejando por código, y opcionalmente deja la web igual
@@ -47,7 +47,8 @@ async function main() {
         precioPayflow: p.precio ?? 0,
         stockWeb: w.stock,
         stockPayflow: p.stockActual ?? 0,
-        cambiaPrecio: Number(w.priceUSD) !== (p.precio ?? 0),
+        // Precio 0 o vacío en PayFlow nunca se manda: no cuenta como cambio.
+        cambiaPrecio: precioValido(p.precio) && Number(w.priceUSD) !== p.precio,
         cambiaStock: Number(w.stock) !== stockWeb,
       };
     })
@@ -66,6 +67,12 @@ async function main() {
       }))
     );
   }
+  const sinPrecio = coinciden.filter((p) => !precioValido(p.precio));
+  if (sinPrecio.length) {
+    console.log(`\nCon precio 0 o vacío en PayFlow (${sinPrecio.length}): la web conserva su precio, solo se manda el stock.`);
+    console.log(sinPrecio.map((p) => `  ${p.codigo}  (web: ${webPorCodigo.get(p.codigo)!.priceUSD})`).join("\n"));
+  }
+
   console.log(`\nSolo en PayFlow (${soloPayflow.length}, no se crean en la web):`);
   console.log(soloPayflow.map((p) => `  ${p.codigo}  ${p.descripcion}`).join("\n") || "  —");
   console.log(`\nSolo en la web (${soloWeb.length}, quedan como están):`);
