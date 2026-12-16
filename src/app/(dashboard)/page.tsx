@@ -1056,42 +1056,43 @@ export default async function DashboardPage() {
           <p className="text-sm text-muted-foreground">{formatFullDate(now)}</p>
           {/* Accesos directos pedidos por Ariel (2026-11-19): links externos
               rápidos a la web de ITELSA y a Xubio, debajo de la fecha. */}
-          {/* Grilla de 3 columnas para que el bloque de Vacaciones arranque
-              justo debajo de Xubio (pedido de Ariel, 2026-12-16). "w-0 min-w-full"
-              hace que el bloque ocupe exactamente el ancho de Xubio + Matriz 88
-              sin estirar la grilla: si el texto es largo, baja de renglón. */}
-          <div className="grid grid-cols-[auto_auto_auto] gap-x-2 gap-y-3">
+          {/* Vacaciones arranca justo debajo de Xubio (pedido de Ariel,
+              2026-12-16): grilla de 2 columnas, Itelsa Web a la izquierda y
+              Xubio + Matriz 88 juntos en la segunda, con el bloque debajo.
+              Cada persona va en una sola línea; si el bloque es más ancho que
+              los dos botones, la columna se estira hacia la derecha. */}
+          <div className="grid grid-cols-[auto_auto] gap-x-2 gap-y-3">
             <Button asChild variant="outline" size="sm">
               <a href="https://itelsasas.com" target="_blank" rel="noopener noreferrer">
                 Itelsa Web
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
             </Button>
-            <Button asChild variant="outline" size="sm">
-              <a href="https://xubio.com/ar/" target="_blank" rel="noopener noreferrer">
-                Xubio
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
-            </Button>
-            <Button asChild variant="outline" size="sm">
-              <a href="https://matriz-88.itelsasas.com/login" target="_blank" rel="noopener noreferrer">
-                Matriz 88
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
-            </Button>
+            <div className="flex gap-2">
+              <Button asChild variant="outline" size="sm">
+                <a href="https://xubio.com/ar/" target="_blank" rel="noopener noreferrer">
+                  Xubio
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <a href="https://matriz-88.itelsasas.com/login" target="_blank" rel="noopener noreferrer">
+                  Matriz 88
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </Button>
+            </div>
             {vacaciones.length > 0 && (
-              <div className="col-span-2 col-start-2 flex w-0 min-w-full flex-col gap-1.5">
+              <div className="col-start-2 flex flex-col items-start gap-1.5">
                 <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-                  <TreePalm className="h-3.5 w-3.5 text-primary" />
+                  <TreePalm className="h-4 w-4 text-emerald-600" />
                   Vacaciones
                 </p>
                 {vacaciones.map((v) => (
-                  <div key={v.id} className="flex items-start gap-2 rounded-md bg-muted px-3 py-1.5 text-xs">
-                    <span className="mt-0.5 h-3 w-3 flex-none rounded-sm" style={{ background: v.color }} />
-                    <div className="flex flex-col">
-                      <span className="font-semibold">{v.nombre}</span>
-                      <span className="text-muted-foreground">{v.texto}</span>
-                    </div>
+                  <div key={v.id} className="flex items-center gap-2 whitespace-nowrap rounded-md bg-muted px-3 py-1.5 text-xs">
+                    <span className="h-2.5 w-2.5 flex-none rounded-full" style={{ background: v.color }} />
+                    <span className="font-semibold">{v.nombre}</span>
+                    <span className="text-muted-foreground">{v.texto}</span>
                   </div>
                 ))}
               </div>
