@@ -61,6 +61,7 @@ import {
   Boxes,
   Gavel,
   type LucideIcon,
+  TreePalm,
 } from "lucide-react";
 import { formatCurrency, formatFullDate, formatPeriod, cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -1077,6 +1078,10 @@ export default async function DashboardPage() {
           </div>
           {vacaciones.length > 0 && (
             <div className="flex max-w-md flex-col items-end gap-1.5">
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                <TreePalm className="h-3.5 w-3.5 text-primary" />
+                Vacaciones
+              </p>
               {vacaciones.map((v) => (
                 <div key={v.id} className="flex items-start gap-2 rounded-md bg-muted px-3 py-1.5 text-xs">
                   <span className="mt-0.5 h-3 w-3 flex-none rounded-sm" style={{ background: v.color }} />
