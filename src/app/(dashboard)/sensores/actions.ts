@@ -6,6 +6,7 @@ import { connectDB } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { SensorFuente } from "@/models/SensorFuente";
 import { SENSOR_FUENTE_TIPOS } from "@/lib/sensor-fuente-tipos";
+import { empujarSensoresAWeb } from "@/lib/web-sync";
 
 // Mismo truco que en Proveedores/Payment: detecta el error de índice único
 // de MongoDB (E11000) sin depender de un tipo de error específico.
@@ -71,6 +72,9 @@ export async function createSensorFuente(formData: FormData) {
     return { ok: false, error: `No se pudo crear: ${message}` };
   }
 
+  // Si el código ya existe en la web, le pone este precio y stock.
+  await empujarSensoresAWeb({ codigos: [parsed.data.codigo] });
+
   revalidatePath("/sensores");
   return { ok: true };
 }
@@ -100,6 +104,9 @@ export async function updateSensorFuente(id: string, formData: FormData) {
     const message = err instanceof Error ? err.message : String(err);
     return { ok: false, error: `No se pudo actualizar: ${message}` };
   }
+
+  // Precio y stock nuevos → web (itelsasas.com).
+  await empujarSensoresAWeb({ codigos: [parsed.data.codigo] });
 
   revalidatePath("/sensores");
   return { ok: true };

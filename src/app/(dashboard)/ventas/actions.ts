@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { connectDB } from "@/lib/db";
 import { Sale, type ISaleItem } from "@/models/Sale";
 import { SensorFuente } from "@/models/SensorFuente";
+import { empujarSensoresAWeb } from "@/lib/web-sync";
 import { getSession } from "@/lib/auth";
 import { descontarStockActivo, ivaDentroDe, round2, subtotalItems, totalConIva } from "@/lib/venta-items";
 
@@ -186,7 +187,11 @@ async function ajustarStock(antes: ISaleItem[] | undefined, ahora: ISaleItem[] |
         update: { $inc: { stockActual: x.delta } },
       },
     }));
-  if (ops.length > 0) await SensorFuente.bulkWrite(ops);
+  if (ops.length > 0) {
+    await SensorFuente.bulkWrite(ops);
+    // El stock nuevo también va a la web (itelsasas.com).
+    await empujarSensoresAWeb({ ids: [...ids] });
+  }
   return ops.length > 0;
 }
 
