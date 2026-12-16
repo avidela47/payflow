@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Plus, Search, Download, Trash2 } from "lucide-react";
+import { Plus, Search, Download, Trash2, Pencil } from "lucide-react";
 import {
   collection,
   query,
@@ -11,6 +11,7 @@ import {
   onSnapshot,
   doc,
   setDoc,
+  updateDoc,
   deleteDoc,
   getDocs,
 } from "firebase/firestore";
@@ -18,7 +19,7 @@ import { dbProyectos } from "@/lib/firebase-proyectos";
 import { TEAM, TEAM_ALL, PROYECTO_COLORS } from "@/lib/proyectos-team";
 import { notificarProyectoNuevo, notificarEstadoFinal } from "@/lib/proyectos-notify";
 import { logActivity } from "@/lib/proyectos-activity";
-import { crearControlDesdeProyecto } from "@/lib/control-en-vivo";
+import { crearControlDesdeProyecto, CTL_COLS } from "@/lib/control-en-vivo";
 import { useQuienSos, QuienSos } from "./quien-sos";
 import { Cronograma } from "./cronograma";
 import { InfoUtil } from "./info-util";
@@ -147,21 +148,31 @@ function ProyectoForm({
   clientes,
   quienSos,
   section,
+  proyecto,
   onDone,
 }: {
   clientes: ClienteOption[];
   quienSos: string;
   section: ProyectosSection;
+  // Si viene, el formulario edita ese proyecto en vez de crear uno nuevo.
+  proyecto?: ProyectoDoc;
   onDone: () => void;
 }) {
+  const editando = !!proyecto;
   const [saving, setSaving] = useState(false);
-  const [nombre, setNombre] = useState("");
-  const [clienteId, setClienteId] = useState("");
-  const [inicio, setInicio] = useState("");
-  const [fin, setFin] = useState("");
-  const [prioridad, setPrioridad] = useState<ProyectoPrioridad>("media");
-  const [color, setColor] = useState(PROYECTO_COLORS[0]);
-  const [miembros, setMiembros] = useState<string[]>([]);
+  const [nombre, setNombre] = useState(proyecto?.name ?? "");
+  const [clienteId, setClienteId] = useState(proyecto?.clienteId ?? "");
+  const [inicio, setInicio] = useState(proyecto?.start ?? "");
+  const [fin, setFin] = useState(proyecto?.end ?? "");
+  const [prioridad, setPrioridad] = useState<ProyectoPrioridad>(proyecto?.priority ?? "media");
+  const [color, setColor] = useState(proyecto?.color || PROYECTO_COLORS[0]);
+  const [miembros, setMiembros] = useState<string[]>(proyecto?.members ?? []);
+  // Si el cliente guardado ya no está en la lista de PayFlow, se lo muestra
+  // igual para no perderlo al editar otra cosa.
+  const clienteHuerfano =
+    proyecto?.clienteId && !clientes.some((c) => c.id === proyecto.clienteId)
+      ? { id: proyecto.clienteId, nombre: proyecto.clienteNombre || "(cliente borrado)" }
+      : null;
 
   function toggleMiembro(id: string) {
     setMiembros((prev) => (prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id]));
@@ -174,6 +185,47 @@ function ProyectoForm({
       return;
     }
     setSaving(true);
+    if (proyecto) {
+      try {
+        const cliente =
+          clientes.find((c) => c.id === clienteId) ?? (clienteHuerfano?.id === clienteId ? clienteHuerfano : undefined);
+        const cambios = {
+          name: nombre.trim(),
+          color,
+          members: miembros,
+          start: inicio || "",
+          end: fin || "",
+          priority: prioridad,
+          clienteId: cliente?.id ?? "",
+          clienteNombre: cliente?.nombre ?? "",
+        };
+        // merge: true — solo se tocan estos campos, el resto del doc
+        // (checklists, seguros, cómputos, etc.) queda intacto.
+        await setDoc(doc(dbProyectos, "projects", proyecto.id), cambios, { merge: true });
+        logActivity("edito el proyecto", cambios.name, quienSos);
+        // Mantiene nombre y cliente de la ficha de Control en vivo (si existe).
+        if (
+          section === "pipeline" &&
+          (cambios.name !== proyecto.name || cambios.clienteId !== (proyecto.clienteId ?? ""))
+        ) {
+          updateDoc(doc(dbProyectos, CTL_COLS.proy, `cp_${proyecto.id}`), {
+            nombre: cambios.name,
+            clienteId: cambios.clienteId || null,
+            clienteNombre: cambios.clienteNombre,
+            actualizado: Date.now(),
+          }).catch(() => {
+            /* sin ficha en Control: no pasa nada */
+          });
+        }
+        toast.success("Proyecto actualizado.");
+        onDone();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Ocurrió un error.");
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
     try {
       const cliente = clientes.find((c) => c.id === clienteId);
       const ref = doc(collection(dbProyectos, "projects"));
@@ -223,6 +275,7 @@ function ProyectoForm({
         <Label htmlFor="cliente">Cliente (opcional)</Label>
         <Select id="cliente" value={clienteId} onChange={(e) => setClienteId(e.target.value)}>
           <option value="">Sin cliente</option>
+          {clienteHuerfano && <option value={clienteHuerfano.id}>{clienteHuerfano.nombre}</option>}
           {clientes.map((c) => (
             <option key={c.id} value={c.id}>
               {c.nombre}
@@ -280,7 +333,7 @@ function ProyectoForm({
           Cancelar
         </Button>
         <Button type="submit" disabled={saving}>
-          {saving ? "Creando..." : "Crear proyecto"}
+          {editando ? (saving ? "Guardando..." : "Guardar cambios") : saving ? "Creando..." : "Crear proyecto"}
         </Button>
       </div>
     </form>
@@ -339,11 +392,13 @@ function ProyectosTabla({
   quienSos,
   section,
   onDelete,
+  onEdit,
 }: {
   items: ProyectoDoc[];
   quienSos: string;
   section: ProyectosSection;
   onDelete: (id: string) => void;
+  onEdit: (p: ProyectoDoc) => void;
 }) {
   const isArq = section === "proyectos";
   const base = seccionBasePath(section);
@@ -404,6 +459,10 @@ function ProyectosTabla({
                 <Button size="sm" variant="outline" asChild>
                   <Link href={`${base}/${p.id}`}>Ver</Link>
                 </Button>
+                <Button size="sm" variant="outline" onClick={() => onEdit(p)}>
+                  <Pencil className="h-3.5 w-3.5" />
+                  Editar
+                </Button>
                 <Button
                   size="sm"
                   variant="delete"
@@ -437,6 +496,7 @@ export function PipelineClient({
   const [proyectos, setProyectos] = useState<ProyectoDoc[] | null>(null);
   const [busqueda, setBusqueda] = useState("");
   const [creandoOpen, setCreandoOpen] = useState(false);
+  const [editando, setEditando] = useState<ProyectoDoc | null>(null);
   const [vista, setVista] = useState<"tablero" | "cronograma" | "info">("tablero");
   const { quienSos, elegir } = useQuienSos();
 
@@ -552,7 +612,7 @@ export function PipelineClient({
         <Cronograma proyectos={filtrados} />
       ) : (
         <>
-          <ProyectosTabla items={activos} quienSos={quienSos} section={section} onDelete={handleDelete} />
+          <ProyectosTabla items={activos} quienSos={quienSos} section={section} onDelete={handleDelete} onEdit={setEditando} />
 
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
@@ -574,7 +634,7 @@ export function PipelineClient({
                 Exportar Excel
               </Button>
             </div>
-            <ProyectosTabla items={finalizados} quienSos={quienSos} section={section} onDelete={handleDelete} />
+            <ProyectosTabla items={finalizados} quienSos={quienSos} section={section} onDelete={handleDelete} onEdit={setEditando} />
           </div>
 
           {!isArq && (
@@ -602,7 +662,7 @@ export function PipelineClient({
                   Exportar Excel
                 </Button>
               </div>
-              <ProyectosTabla items={vendidos} quienSos={quienSos} section={section} onDelete={handleDelete} />
+              <ProyectosTabla items={vendidos} quienSos={quienSos} section={section} onDelete={handleDelete} onEdit={setEditando} />
             </div>
           )}
         </>
@@ -614,7 +674,30 @@ export function PipelineClient({
         title={`Nuevo proyecto — ${seccionLabel(section)}`}
         className="max-w-lg"
       >
-        <ProyectoForm clientes={clientes} quienSos={quienSos} section={section} onDone={() => setCreandoOpen(false)} />
+        {/* Se remonta en cada apertura para que no quede con datos viejos. */}
+        {creandoOpen && (
+          <ProyectoForm clientes={clientes} quienSos={quienSos} section={section} onDone={() => setCreandoOpen(false)} />
+        )}
+      </Dialog>
+
+      <Dialog
+        open={editando !== null}
+        onOpenChange={(o) => {
+          if (!o) setEditando(null);
+        }}
+        title={`Editar proyecto — ${seccionLabel(section)}`}
+        className="max-w-lg"
+      >
+        {editando && (
+          <ProyectoForm
+            key={editando.id}
+            clientes={clientes}
+            quienSos={quienSos}
+            section={section}
+            proyecto={editando}
+            onDone={() => setEditando(null)}
+          />
+        )}
       </Dialog>
     </div>
   );
