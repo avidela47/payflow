@@ -19,6 +19,9 @@ export interface IClient {
   formaPago?: string;
   condicionIva?: IvaCondition;
   notas?: string;
+  // Cuenta del portal de clientes de itelsasas.com ligada a este cliente
+  // (id del usuario en la base de la web). Ver lib/web-portal-clientes.ts.
+  webUserId?: string;
   createdAt: Date;
 }
 
@@ -51,6 +54,7 @@ const ClientSchema = new Schema<IClient>(
     formaPago: String,
     condicionIva: { type: String, enum: IVA_CONDITIONS },
     notas: String,
+    webUserId: { type: String, unique: true, sparse: true },
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );
