@@ -60,6 +60,9 @@ export const RESTRICTABLE_MODULES = [
   "procesos",
   // 2026-12-03: Control en vivo (sección PROYECTOS, arriba de Weeklys).
   "control",
+  // 2026-12-17: Portal de clientes de la web (sección COMERCIAL). Solo
+  // Ariel, Florencia, Candelaria y Rubén (scripts/ocultar-portal-web.ts).
+  "portal-web",
 ] as const;
 export type RestrictableModule = (typeof RESTRICTABLE_MODULES)[number];
 

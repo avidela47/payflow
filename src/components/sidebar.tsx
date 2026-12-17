@@ -62,6 +62,7 @@ import {
   Boxes,
   Handshake,
   Activity,
+  Globe,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -271,6 +272,17 @@ const navItems: NavItem[] = [
     icon: Gavel,
     roles: ["OWNER", "ACCOUNTANT"],
     moduleKey: "licitaciones",
+    section: "COMERCIAL",
+  },
+  {
+    // 2026-12-17, Ariel: la administración del portal de clientes de
+    // itelsasas.com (consultas, órdenes de compra, clientes registrados)
+    // pasa a PayFlow. Los datos siguen en la web (ver lib/web-portal.ts).
+    href: "/portal-clientes",
+    label: "Portal de clientes",
+    icon: Globe,
+    roles: ["OWNER", "ACCOUNTANT"],
+    moduleKey: "portal-web",
     section: "COMERCIAL",
   },
   {
