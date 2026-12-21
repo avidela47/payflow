@@ -576,7 +576,7 @@ export function FabricaProyectosClient({
           style={{ backgroundColor: "rgba(0,0,0,0.7)" }}
         >
           <div
-            className="w-full max-w-[400px] rounded-2xl border p-7"
+            className="max-h-[calc(100dvh-2.5rem)] w-full max-w-[400px] overflow-y-auto rounded-2xl border p-7"
             style={{ backgroundColor: "#141f2b", borderColor: "#1e3448" }}
           >
             <div className="mb-4.5 flex items-center justify-between">
@@ -679,7 +679,7 @@ export function FabricaProyectosClient({
           style={{ backgroundColor: "rgba(0,0,0,0.7)" }}
         >
           <div
-            className="w-full max-w-[460px] rounded-2xl border p-7"
+            className="max-h-[calc(100dvh-2.5rem)] w-full max-w-[460px] overflow-y-auto rounded-2xl border p-7"
             style={{ backgroundColor: "#141f2b", borderColor: "#1e3448" }}
           >
             <div className="mb-4.5 flex items-center justify-between">
