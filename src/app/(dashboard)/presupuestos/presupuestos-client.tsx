@@ -120,17 +120,21 @@ function PresupuestoForm({
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [clientId, setClientId] = useState(defaultValues?.clientId ?? "");
-  const [razonSocial, setRazonSocial] = useState(defaultValues?.razonSocial ?? "");
+  const [razonSocial, setRazonSocial] = useState(
+    defaultValues?.razonSocial ?? "",
+  );
   const [cuit, setCuit] = useState(defaultValues?.cuit ?? "");
   const [direccion, setDireccion] = useState(defaultValues?.direccion ?? "");
   const [localidad, setLocalidad] = useState(defaultValues?.localidad ?? "");
   const [telefono, setTelefono] = useState(defaultValues?.telefono ?? "");
   const [email, setEmail] = useState(defaultValues?.email ?? "");
-  const [condicionIva, setCondicionIva] = useState(defaultValues?.condicionIva ?? "");
+  const [condicionIva, setCondicionIva] = useState(
+    defaultValues?.condicionIva ?? "",
+  );
   const [moneda, setMoneda] = useState(defaultValues?.moneda ?? "U$D");
   const [ivaMonto, setIvaMonto] = useState(defaultValues?.iva ?? 0);
   const [lineas, setLineas] = useState<LineaItem[]>(
-    defaultValues?.lineas?.length ? defaultValues.lineas : [{ ...LINEA_VACIA }]
+    defaultValues?.lineas?.length ? defaultValues.lineas : [{ ...LINEA_VACIA }],
   );
 
   // "Hoy" depende de en qué momento se ejecuta new Date() — en el server
@@ -161,7 +165,11 @@ function PresupuestoForm({
     setCondicionIva(c.condicionIva ?? "");
   }
 
-  function actualizarLinea(index: number, campo: keyof LineaItem, valor: string | number) {
+  function actualizarLinea(
+    index: number,
+    campo: keyof LineaItem,
+    valor: string | number,
+  ) {
     setLineas((prev) =>
       prev.map((l, i) => {
         if (i !== index) return l;
@@ -170,9 +178,11 @@ function PresupuestoForm({
         const precioUnitario = Number(next.precioUnitario) || 0;
         const bonificacion = Number(next.bonificacion) || 0;
         next.precioTotal =
-          Math.round(cantidad * precioUnitario * (1 - bonificacion / 100) * 100) / 100;
+          Math.round(
+            cantidad * precioUnitario * (1 - bonificacion / 100) * 100,
+          ) / 100;
         return next;
-      })
+      }),
     );
   }
 
@@ -181,12 +191,17 @@ function PresupuestoForm({
   }
 
   function quitarLinea(index: number) {
-    setLineas((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== index) : prev));
+    setLineas((prev) =>
+      prev.length > 1 ? prev.filter((_, i) => i !== index) : prev,
+    );
   }
 
   const subtotal = useMemo(
-    () => Math.round(lineas.reduce((acc, l) => acc + (l.precioTotal || 0), 0) * 100) / 100,
-    [lineas]
+    () =>
+      Math.round(
+        lineas.reduce((acc, l) => acc + (l.precioTotal || 0), 0) * 100,
+      ) / 100,
+    [lineas],
   );
   const total = Math.round((subtotal + (Number(ivaMonto) || 0)) * 100) / 100;
 
@@ -206,7 +221,9 @@ function PresupuestoForm({
       return;
     }
 
-    toast.success(mode === "create" ? "Presupuesto creado." : "Presupuesto actualizado.");
+    toast.success(
+      mode === "create" ? "Presupuesto creado." : "Presupuesto actualizado.",
+    );
     router.refresh();
     onDone();
   }
@@ -238,12 +255,18 @@ function PresupuestoForm({
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="vendedor">Vendedor</Label>
-          <Input id="vendedor" name="vendedor" defaultValue={defaultValues?.vendedor} />
+          <Input
+            id="vendedor"
+            name="vendedor"
+            defaultValue={defaultValues?.vendedor}
+          />
         </div>
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="clientSelect">Cliente (prellena los datos de abajo)</Label>
+        <Label htmlFor="clientSelect">
+          Cliente (prellena los datos de abajo)
+        </Label>
         <Select
           id="clientSelect"
           value={clientId}
@@ -272,7 +295,12 @@ function PresupuestoForm({
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="cuit">CUIT</Label>
-          <Input id="cuit" name="cuit" value={cuit} onChange={(e) => setCuit(e.target.value)} />
+          <Input
+            id="cuit"
+            name="cuit"
+            value={cuit}
+            onChange={(e) => setCuit(e.target.value)}
+          />
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="direccion">Dirección</Label>
@@ -303,11 +331,20 @@ function PresupuestoForm({
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="email">Email</Label>
-          <Input id="email" name="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input
+            id="email"
+            name="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="atencion">Atención a</Label>
-          <Input id="atencion" name="atencion" defaultValue={defaultValues?.atencion} />
+          <Input
+            id="atencion"
+            name="atencion"
+            defaultValue={defaultValues?.atencion}
+          />
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="condicionIva">Condición de IVA</Label>
@@ -330,7 +367,12 @@ function PresupuestoForm({
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
           <Label>Líneas</Label>
-          <Button type="button" size="sm" variant="outline" onClick={agregarLinea}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={agregarLinea}
+          >
             <Plus className="h-3.5 w-3.5" />
             Agregar línea
           </Button>
@@ -354,14 +396,18 @@ function PresupuestoForm({
                 placeholder="Código"
                 title={linea.codigo}
                 value={linea.codigo}
-                onChange={(e) => actualizarLinea(index, "codigo", e.target.value)}
+                onChange={(e) =>
+                  actualizarLinea(index, "codigo", e.target.value)
+                }
               />
               <Input
                 className="sm:col-span-4"
                 placeholder="Descripción"
                 title={linea.descripcion}
                 value={linea.descripcion}
-                onChange={(e) => actualizarLinea(index, "descripcion", e.target.value)}
+                onChange={(e) =>
+                  actualizarLinea(index, "descripcion", e.target.value)
+                }
               />
               <Input
                 className="sm:col-span-1 px-2 text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
@@ -370,7 +416,9 @@ function PresupuestoForm({
                 step={1}
                 placeholder="Cant."
                 value={linea.cantidad}
-                onChange={(e) => actualizarLinea(index, "cantidad", Number(e.target.value))}
+                onChange={(e) =>
+                  actualizarLinea(index, "cantidad", Number(e.target.value))
+                }
               />
               <Input
                 className="sm:col-span-1 px-2 text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
@@ -379,7 +427,9 @@ function PresupuestoForm({
                 max={100}
                 placeholder="Bonif. %"
                 value={linea.bonificacion}
-                onChange={(e) => actualizarLinea(index, "bonificacion", Number(e.target.value))}
+                onChange={(e) =>
+                  actualizarLinea(index, "bonificacion", Number(e.target.value))
+                }
               />
               <Input
                 className="sm:col-span-2 px-2 text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
@@ -388,7 +438,13 @@ function PresupuestoForm({
                 step="0.01"
                 placeholder="Precio unit."
                 value={linea.precioUnitario}
-                onChange={(e) => actualizarLinea(index, "precioUnitario", Number(e.target.value))}
+                onChange={(e) =>
+                  actualizarLinea(
+                    index,
+                    "precioUnitario",
+                    Number(e.target.value),
+                  )
+                }
               />
               <div className="flex items-center justify-between gap-2 sm:col-span-2">
                 <span className="truncate text-sm font-medium">
@@ -412,7 +468,12 @@ function PresupuestoForm({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="moneda">Moneda</Label>
-          <Select id="moneda" name="moneda" value={moneda} onChange={(e) => setMoneda(e.target.value)}>
+          <Select
+            id="moneda"
+            name="moneda"
+            value={moneda}
+            onChange={(e) => setMoneda(e.target.value)}
+          >
             <option value="U$D">U$D</option>
             <option value="ARS">ARS</option>
           </Select>
@@ -446,15 +507,28 @@ function PresupuestoForm({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="formaPago">Forma de pago</Label>
-          <Input id="formaPago" name="formaPago" defaultValue={defaultValues?.formaPago} />
+          <Input
+            id="formaPago"
+            name="formaPago"
+            defaultValue={defaultValues?.formaPago}
+          />
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="plazoEntrega">Plazo de entrega</Label>
-          <Input id="plazoEntrega" name="plazoEntrega" defaultValue={defaultValues?.plazoEntrega} />
+          <Input
+            id="plazoEntrega"
+            name="plazoEntrega"
+            defaultValue={defaultValues?.plazoEntrega}
+          />
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="estado">Estado</Label>
-          <Select id="estado" name="estado" required defaultValue={defaultValues?.estado ?? "BORRADOR"}>
+          <Select
+            id="estado"
+            name="estado"
+            required
+            defaultValue={defaultValues?.estado ?? "BORRADOR"}
+          >
             {PRESUPUESTO_ESTADOS.map((estado) => (
               <option key={estado} value={estado}>
                 {presupuestoEstadoLabel(estado)}
@@ -466,12 +540,22 @@ function PresupuestoForm({
 
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="comentario">Comentario</Label>
-        <Textarea id="comentario" name="comentario" rows={2} defaultValue={defaultValues?.comentario} />
+        <Textarea
+          id="comentario"
+          name="comentario"
+          rows={2}
+          defaultValue={defaultValues?.comentario}
+        />
       </div>
 
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="notas">Notas internas</Label>
-        <Textarea id="notas" name="notas" rows={2} defaultValue={defaultValues?.notas} />
+        <Textarea
+          id="notas"
+          name="notas"
+          rows={2}
+          defaultValue={defaultValues?.notas}
+        />
       </div>
 
       <div className="flex justify-end gap-2">
@@ -479,7 +563,11 @@ function PresupuestoForm({
           Cancelar
         </Button>
         <Button type="submit" disabled={saving}>
-          {saving ? "Guardando..." : mode === "create" ? "Crear presupuesto" : "Guardar cambios"}
+          {saving
+            ? "Guardando..."
+            : mode === "create"
+              ? "Crear presupuesto"
+              : "Guardar cambios"}
         </Button>
       </div>
     </form>
@@ -498,23 +586,36 @@ export function PresupuestosClient({
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [creatingOpen, setCreatingOpen] = useState(false);
+  // El <dialog> deja el formulario montado al cerrarse, así que sin esto
+  // "Nuevo presupuesto" reabre con lo que se cargó la vez anterior.
+  const [nuevoKey, setNuevoKey] = useState(0);
   const [viewTarget, setViewTarget] = useState<PresupuestoItem | null>(null);
   const [editTarget, setEditTarget] = useState<PresupuestoItem | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<PresupuestoItem | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<PresupuestoItem | null>(
+    null,
+  );
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [cambiandoEstadoId, setCambiandoEstadoId] = useState<string | null>(null);
+  const [cambiandoEstadoId, setCambiandoEstadoId] = useState<string | null>(
+    null,
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((item) => {
       if (!q) return true;
-      return [item.numero, item.razonSocial, item.cuit, presupuestoEstadoLabel(item.estado)].some(
-        (f) => f?.toLowerCase().includes(q)
-      );
+      return [
+        item.numero,
+        item.razonSocial,
+        item.cuit,
+        presupuestoEstadoLabel(item.estado),
+      ].some((f) => f?.toLowerCase().includes(q));
     });
   }, [items, search]);
 
-  async function cambiarEstado(item: PresupuestoItem, estado: PresupuestoEstado) {
+  async function cambiarEstado(
+    item: PresupuestoItem,
+    estado: PresupuestoEstado,
+  ) {
     setCambiandoEstadoId(item.id);
     const result = await updatePresupuestoEstado(item.id, estado);
     setCambiandoEstadoId(null);
@@ -555,7 +656,12 @@ export function PresupuestosClient({
             className="pl-9"
           />
         </div>
-        <Button onClick={() => setCreatingOpen(true)}>
+        <Button
+          onClick={() => {
+            setNuevoKey((k) => k + 1);
+            setCreatingOpen(true);
+          }}
+        >
           <Plus className="h-4 w-4" />
           Nuevo presupuesto
         </Button>
@@ -570,13 +676,18 @@ export function PresupuestosClient({
             <TableHead className="whitespace-nowrap">Items</TableHead>
             <TableHead className="whitespace-nowrap">Total</TableHead>
             <TableHead className="whitespace-nowrap">Estado</TableHead>
-            <TableHead className="whitespace-nowrap text-right">Acciones</TableHead>
+            <TableHead className="whitespace-nowrap text-right">
+              Acciones
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {filtered.length === 0 && (
             <TableRow>
-              <TableCell colSpan={7} className="text-center text-muted-foreground">
+              <TableCell
+                colSpan={7}
+                className="text-center text-muted-foreground"
+              >
                 {items.length === 0
                   ? "Todavía no hay presupuestos cargados."
                   : "No se encontró ningún presupuesto con esa búsqueda."}
@@ -585,14 +696,18 @@ export function PresupuestosClient({
           )}
           {filtered.map((item) => (
             <TableRow key={item.id}>
-              <TableCell className="whitespace-nowrap font-medium">{item.numero}</TableCell>
+              <TableCell className="whitespace-nowrap font-medium">
+                {item.numero}
+              </TableCell>
               <TableCell className="whitespace-nowrap">
                 {new Date(item.fechaISO).toLocaleDateString("es-AR")}
               </TableCell>
               <TableCell className="max-w-[220px]">
                 <p className="truncate">{item.razonSocial}</p>
                 {item.condicionIva && (
-                  <p className="truncate text-xs text-muted-foreground">{item.condicionIva}</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {item.condicionIva}
+                  </p>
                 )}
               </TableCell>
               <TableCell className="whitespace-nowrap text-muted-foreground">
@@ -606,7 +721,9 @@ export function PresupuestosClient({
                   className="h-8 py-0 text-xs"
                   value={item.estado}
                   disabled={cambiandoEstadoId === item.id}
-                  onChange={(e) => cambiarEstado(item, e.target.value as PresupuestoEstado)}
+                  onChange={(e) =>
+                    cambiarEstado(item, e.target.value as PresupuestoEstado)
+                  }
                 >
                   {PRESUPUESTO_ESTADOS.map((estado) => (
                     <option key={estado} value={estado}>
@@ -665,7 +782,11 @@ export function PresupuestosClient({
                   Cliente
                 </p>
                 <p className="font-medium">{viewTarget.razonSocial}</p>
-                {viewTarget.cuit && <p className="text-muted-foreground">CUIT {viewTarget.cuit}</p>}
+                {viewTarget.cuit && (
+                  <p className="text-muted-foreground">
+                    CUIT {viewTarget.cuit}
+                  </p>
+                )}
                 {viewTarget.direccion && (
                   <p className="text-muted-foreground">
                     {viewTarget.direccion}
@@ -673,7 +794,9 @@ export function PresupuestosClient({
                   </p>
                 )}
                 {viewTarget.condicionIva && (
-                  <p className="text-muted-foreground">{viewTarget.condicionIva}</p>
+                  <p className="text-muted-foreground">
+                    {viewTarget.condicionIva}
+                  </p>
                 )}
               </div>
               <div className="sm:text-right">
@@ -682,10 +805,12 @@ export function PresupuestosClient({
                 </p>
                 <p className="font-medium">{viewTarget.numero}</p>
                 <p className="text-muted-foreground">
-                  {new Date(viewTarget.fechaISO).toLocaleDateString("es-AR")} — validez{" "}
-                  {viewTarget.validezDias} días
+                  {new Date(viewTarget.fechaISO).toLocaleDateString("es-AR")} —
+                  validez {viewTarget.validezDias} días
                 </p>
-                <Badge variant={presupuestoEstadoBadgeVariant(viewTarget.estado)}>
+                <Badge
+                  variant={presupuestoEstadoBadgeVariant(viewTarget.estado)}
+                >
                   {presupuestoEstadoLabel(viewTarget.estado)}
                 </Badge>
               </div>
@@ -696,17 +821,29 @@ export function PresupuestosClient({
                 <TableRow>
                   <TableHead className="whitespace-nowrap">Código</TableHead>
                   <TableHead>Descripción</TableHead>
-                  <TableHead className="whitespace-nowrap text-right">Cant.</TableHead>
-                  <TableHead className="whitespace-nowrap text-right">P. unit.</TableHead>
-                  <TableHead className="whitespace-nowrap text-right">Total</TableHead>
+                  <TableHead className="whitespace-nowrap text-right">
+                    Cant.
+                  </TableHead>
+                  <TableHead className="whitespace-nowrap text-right">
+                    P. unit.
+                  </TableHead>
+                  <TableHead className="whitespace-nowrap text-right">
+                    Total
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {viewTarget.lineas.map((l, i) => (
                   <TableRow key={i}>
-                    <TableCell className="whitespace-nowrap">{l.codigo || "—"}</TableCell>
-                    <TableCell className="max-w-[200px] truncate">{l.descripcion}</TableCell>
-                    <TableCell className="whitespace-nowrap text-right">{l.cantidad}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {l.codigo || "—"}
+                    </TableCell>
+                    <TableCell className="max-w-[200px] truncate">
+                      {l.descripcion}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right">
+                      {l.cantidad}
+                    </TableCell>
                     <TableCell className="whitespace-nowrap text-right">
                       {formatMoneda(l.precioUnitario, viewTarget.moneda)}
                     </TableCell>
@@ -719,7 +856,9 @@ export function PresupuestosClient({
             </Table>
 
             <div className="flex flex-col items-end gap-1 text-sm">
-              <p>Subtotal: {formatMoneda(viewTarget.subtotal, viewTarget.moneda)}</p>
+              <p>
+                Subtotal: {formatMoneda(viewTarget.subtotal, viewTarget.moneda)}
+              </p>
               <p>IVA: {formatMoneda(viewTarget.iva, viewTarget.moneda)}</p>
               <p className="text-base font-semibold text-primary">
                 Total: {formatMoneda(viewTarget.total, viewTarget.moneda)}
@@ -734,7 +873,10 @@ export function PresupuestosClient({
               <Button variant="outline" onClick={() => setViewTarget(null)}>
                 Cerrar
               </Button>
-              <Link href={`/imprimir/presupuestos/${viewTarget.id}`} target="_blank">
+              <Link
+                href={`/imprimir/presupuestos/${viewTarget.id}`}
+                target="_blank"
+              >
                 <Button type="button">
                   <Printer className="h-4 w-4" />
                   Imprimir
@@ -751,7 +893,12 @@ export function PresupuestosClient({
         title="Nuevo presupuesto"
         className="max-w-5xl"
       >
-        <PresupuestoForm mode="create" clientes={clientes} onDone={() => setCreatingOpen(false)} />
+        <PresupuestoForm
+          key={nuevoKey}
+          mode="create"
+          clientes={clientes}
+          onDone={() => setCreatingOpen(false)}
+        />
       </Dialog>
 
       <Dialog
@@ -785,8 +932,10 @@ export function PresupuestosClient({
           <div className="flex flex-col gap-4">
             <p className="text-sm text-muted-foreground">
               ¿Seguro que querés borrar el presupuesto{" "}
-              <span className="font-medium text-foreground">{deleteTarget.numero}</span> de{" "}
-              {deleteTarget.razonSocial}? No se puede deshacer.
+              <span className="font-medium text-foreground">
+                {deleteTarget.numero}
+              </span>{" "}
+              de {deleteTarget.razonSocial}? No se puede deshacer.
             </p>
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setDeleteTarget(null)}>
