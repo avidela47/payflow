@@ -70,7 +70,9 @@ export function Dialog({
           contentClassName
         )}
       >
-        {children}
+        {/* Solo se monta mientras está abierto: así cada "Nuevo ..." arranca
+            vacío y no arrastra lo cargado la vez anterior. */}
+        {open && children}
       </div>
     </dialog>
   );

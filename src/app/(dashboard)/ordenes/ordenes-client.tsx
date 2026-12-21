@@ -192,6 +192,11 @@ function OrdenForm({
       <div className="flex flex-col gap-2">
         <Label>Líneas</Label>
         <div className="flex flex-col gap-2 rounded-md border border-border p-2">
+          <div className="hidden gap-2 px-1 text-xs font-medium text-muted-foreground sm:grid sm:grid-cols-12">
+            <span className="sm:col-span-3">Código</span>
+            <span className="sm:col-span-6">Descripción</span>
+            <span className="text-right sm:col-span-2">Cant.</span>
+          </div>
           {lineas.map((l, index) => (
             <div
               key={index}
@@ -210,10 +215,11 @@ function OrdenForm({
                 onChange={(e) => actualizarLinea(index, { descripcion: e.target.value })}
               />
               <Input
-                className="sm:col-span-2"
+                className="sm:col-span-2 px-2 text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 type="number"
                 min={1}
                 step={1}
+                placeholder="Cant."
                 value={l.cantidad}
                 onChange={(e) => actualizarLinea(index, { cantidad: Number(e.target.value) })}
               />
