@@ -336,25 +336,35 @@ function PresupuestoForm({
           </Button>
         </div>
         <div className="flex flex-col gap-2 rounded-md border border-border p-2">
+          <div className="hidden gap-2 px-1 text-xs font-medium text-muted-foreground sm:grid sm:grid-cols-12">
+            <span className="sm:col-span-2">Código</span>
+            <span className="sm:col-span-4">Descripción</span>
+            <span className="text-right sm:col-span-1">Cant.</span>
+            <span className="text-right sm:col-span-1">Bonif. %</span>
+            <span className="text-right sm:col-span-2">Precio unit.</span>
+            <span className="sm:col-span-2">Total</span>
+          </div>
           {lineas.map((linea, index) => (
             <div
               key={index}
-              className="grid grid-cols-2 gap-2 border-b border-border/60 pb-2 last:border-0 last:pb-0 sm:grid-cols-12"
+              className="grid grid-cols-2 items-center gap-2 border-b border-border/60 pb-2 last:border-0 last:pb-0 sm:grid-cols-12"
             >
               <Input
                 className="sm:col-span-2"
                 placeholder="Código"
+                title={linea.codigo}
                 value={linea.codigo}
                 onChange={(e) => actualizarLinea(index, "codigo", e.target.value)}
               />
               <Input
                 className="sm:col-span-4"
                 placeholder="Descripción"
+                title={linea.descripcion}
                 value={linea.descripcion}
                 onChange={(e) => actualizarLinea(index, "descripcion", e.target.value)}
               />
               <Input
-                className="sm:col-span-1"
+                className="sm:col-span-1 px-2 text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 type="number"
                 min={1}
                 step={1}
@@ -363,7 +373,7 @@ function PresupuestoForm({
                 onChange={(e) => actualizarLinea(index, "cantidad", Number(e.target.value))}
               />
               <Input
-                className="sm:col-span-1"
+                className="sm:col-span-1 px-2 text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 type="number"
                 min={0}
                 max={100}
@@ -372,7 +382,7 @@ function PresupuestoForm({
                 onChange={(e) => actualizarLinea(index, "bonificacion", Number(e.target.value))}
               />
               <Input
-                className="sm:col-span-2"
+                className="sm:col-span-2 px-2 text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 type="number"
                 min={0}
                 step="0.01"
@@ -739,7 +749,7 @@ export function PresupuestosClient({
         open={creatingOpen}
         onOpenChange={setCreatingOpen}
         title="Nuevo presupuesto"
-        className="max-w-3xl"
+        className="max-w-5xl"
       >
         <PresupuestoForm mode="create" clientes={clientes} onDone={() => setCreatingOpen(false)} />
       </Dialog>
@@ -750,7 +760,7 @@ export function PresupuestosClient({
           if (!open) setEditTarget(null);
         }}
         title="Editar presupuesto"
-        className="max-w-3xl"
+        className="max-w-5xl"
       >
         {editTarget && (
           <PresupuestoForm
