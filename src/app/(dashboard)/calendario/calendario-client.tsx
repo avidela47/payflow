@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,6 +12,22 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog } from "@/components/ui/dialog";
 import { NOTE_COLORS, type NoteColor } from "@/lib/note-colors";
 import { createCalendarEvent, updateCalendarEvent, deleteCalendarEvent } from "./actions";
+
+// Datos de un cheque para el detalle de solo lectura (ver cheques-calendario.ts).
+export type CalendarCheckDetail = {
+  directionLabel: string;
+  typeLabel: string;
+  statusLabel: string;
+  amountLabel: string;
+  checkNumber: string;
+  partyLabel: string; // en un emitido, issuerName guarda al beneficiario
+  issuerName: string;
+  issuingBank?: string;
+  currentHolder?: string;
+  notes?: string;
+  settled: boolean; // ya no está activo: se muestra apagado y tachado
+  href: string;
+};
 
 export type CalendarEventItem = {
   id: string;
@@ -20,6 +37,7 @@ export type CalendarEventItem = {
   endsAtISO: string;
   allDay: boolean;
   color: NoteColor;
+  check?: CalendarCheckDetail; // presente = es un cheque, no un evento editable
 };
 
 type EventVM = CalendarEventItem & { startsAt: Date; endsAt: Date };
@@ -144,6 +162,10 @@ const COLOR_STYLES: Record<NoteColor, { chip: string; block: string; swatch: str
     ring: "ring-red-500",
   },
 };
+
+function chipClass(event: CalendarEventItem) {
+  return `${COLOR_STYLES[event.color].chip} ${event.check?.settled ? "line-through opacity-50" : ""}`;
+}
 
 const HOUR_HEIGHT = 48; // px por hora, en la vista semana/día
 
@@ -287,6 +309,44 @@ function EventForm({
   );
 }
 
+// ---------- detalle de un cheque (solo lectura) ----------
+
+function CheckDetail({ event, check }: { event: EventVM; check: CalendarCheckDetail }) {
+  const rows: [string, string | undefined][] = [
+    ["Fecha de pago", formatDayHeaderLabel(event.startsAt)],
+    ["Número", check.checkNumber],
+    [check.partyLabel, check.issuerName],
+    ["Banco", check.issuingBank],
+    ["Quién lo tiene", check.currentHolder],
+    ["Tipo", check.typeLabel],
+    ["Estado", check.statusLabel],
+    ["Notas", check.notes],
+  ];
+
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-2xl font-semibold">{check.amountLabel}</p>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+        {rows
+          .filter(([, value]) => !!value)
+          .map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="break-words font-medium">{value}</dd>
+            </div>
+          ))}
+      </dl>
+      <Link
+        href={check.href}
+        className="inline-flex items-center gap-1 self-end text-sm font-medium text-primary hover:underline"
+      >
+        Editar en Cheques
+        <ArrowRight className="h-4 w-4" />
+      </Link>
+    </div>
+  );
+}
+
 // ---------- vista Mes ----------
 
 function MonthView({
@@ -357,7 +417,8 @@ function MonthView({
                       e.stopPropagation();
                       onEventClick(event);
                     }}
-                    className={`truncate rounded px-1 py-0.5 text-[11px] ${COLOR_STYLES[event.color].chip}`}
+                    title={event.title}
+                    className={`truncate rounded px-1 py-0.5 text-[11px] ${chipClass(event)}`}
                   >
                     {event.allDay ? "" : `${formatHM(event.startsAt)} `}
                     {event.title}
@@ -435,7 +496,8 @@ function TimeGridView({
                     e.stopPropagation();
                     onEventClick(event);
                   }}
-                  className={`mt-1 truncate rounded px-1 py-0.5 text-[11px] ${COLOR_STYLES[event.color].chip}`}
+                  title={event.title}
+                  className={`mt-1 truncate rounded px-1 py-0.5 text-[11px] ${chipClass(event)}`}
                 >
                   {event.title}
                 </span>
@@ -524,11 +586,18 @@ type View = "month" | "week" | "day";
 type FormState = { mode: "create"; defaultDate: Date } | { mode: "edit"; event: EventVM };
 type DayDetailsState = { day: Date; events: EventVM[] } | null;
 
-export function CalendarClient({ events }: { events: CalendarEventItem[] }) {
+export function CalendarClient({
+  events,
+  showChecksLegend = false,
+}: {
+  events: CalendarEventItem[];
+  showChecksLegend?: boolean;
+}) {
   const [view, setView] = useState<View>("month");
   const [anchor, setAnchor] = useState<Date>(startOfDay(new Date()));
   const [formState, setFormState] = useState<FormState | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<EventVM | null>(null);
+  const [checkTarget, setCheckTarget] = useState<EventVM | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [dayDetails, setDayDetails] = useState<DayDetailsState>(null);
   const router = useRouter();
@@ -582,7 +651,12 @@ export function CalendarClient({ events }: { events: CalendarEventItem[] }) {
     setFormState({ mode: "create", defaultDate: day });
   }
 
+  // Un cheque no se edita desde acá: abre su detalle con link a Cheques.
   function openEdit(event: EventVM) {
+    if (event.check) {
+      setCheckTarget(event);
+      return;
+    }
     setFormState({ mode: "edit", event });
   }
 
@@ -657,6 +731,22 @@ export function CalendarClient({ events }: { events: CalendarEventItem[] }) {
         </div>
       </div>
 
+      {showChecksLegend && (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <span className="flex items-center gap-1.5">
+            <span className={`h-2.5 w-2.5 rounded-full ${COLOR_STYLES.green.swatch}`} />
+            Cheque a cobrar
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className={`h-2.5 w-2.5 rounded-full ${COLOR_STYLES.red.swatch}`} />
+            Cheque a pagar
+          </span>
+          <span>
+            <span className="line-through">Tachado</span>: ya no está activo
+          </span>
+        </div>
+      )}
+
       {view === "month" && (
         <MonthView
           anchor={anchor}
@@ -717,6 +807,17 @@ export function CalendarClient({ events }: { events: CalendarEventItem[] }) {
       </Dialog>
 
       <Dialog
+        open={checkTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setCheckTarget(null);
+        }}
+        title={checkTarget?.check?.directionLabel ?? ""}
+        className="max-w-md"
+      >
+        {checkTarget?.check && <CheckDetail event={checkTarget} check={checkTarget.check} />}
+      </Dialog>
+
+      <Dialog
         open={dayDetails !== null}
         onOpenChange={(open) => {
           if (!open) setDayDetails(null);
@@ -734,7 +835,7 @@ export function CalendarClient({ events }: { events: CalendarEventItem[] }) {
                   setDayDetails(null);
                   openEdit(event);
                 }}
-                className={`flex items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:opacity-90 ${COLOR_STYLES[event.color].chip}`}
+                className={`flex items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:opacity-90 ${chipClass(event)}`}
               >
                 {!event.allDay && (
                   <span className="shrink-0 text-xs font-medium">{formatHM(event.startsAt)}</span>

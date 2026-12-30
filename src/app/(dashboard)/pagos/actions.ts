@@ -297,6 +297,7 @@ export async function createPayment(formData: FormData) {
   revalidatePath("/pagos");
   revalidatePath("/compras");
   revalidatePath("/cheques");
+  revalidatePath("/calendario");
   return { ok: true };
 }
 
@@ -332,6 +333,7 @@ export async function deletePayment(paymentId: string) {
   revalidatePath("/pagos");
   revalidatePath("/compras");
   revalidatePath("/cheques");
+  revalidatePath("/calendario");
   return { ok: true };
 }
 
