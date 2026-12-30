@@ -47,8 +47,8 @@ export default function LoginPage() {
       // En pantallas anchas la foto cubre todo el fondo. En celular (vertical)
       // "cover" recortaba a la gente, así que se muestra la foto completa
       // sobre un fondo azul del mismo tono que la pared.
-      className="relative flex min-h-screen items-center justify-center bg-cover bg-[center_15%] bg-no-repeat px-4 max-md:min-h-dvh max-md:bg-[#16263b] max-md:bg-contain max-md:bg-center"
-      style={{ backgroundImage: "url(/frente.png)" }}
+      className="relative flex min-h-screen items-center justify-center bg-cover bg-top bg-no-repeat px-4 max-md:min-h-dvh max-md:bg-[#16263b] max-md:bg-contain max-md:bg-center"
+      style={{ backgroundImage: "url(/portada.webp)" }}
       onClick={() => setShowLogin(true)}
     >
       {!showLogin && (
