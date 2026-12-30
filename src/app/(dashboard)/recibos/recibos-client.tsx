@@ -29,6 +29,7 @@ import {
   type FormaPago,
 } from "@/lib/recibo-estados";
 import { createRecibo, registrarPago, updateRecibo, deleteRecibo } from "./actions";
+import { formatFechaISO } from "@/lib/fecha";
 
 export type LineaReciboForm = {
   descripcion: string;
@@ -523,7 +524,7 @@ export function RecibosClient({
             <TableRow key={item.id}>
               <TableCell className="whitespace-nowrap font-medium">{item.numero}</TableCell>
               <TableCell className="whitespace-nowrap">
-                {new Date(item.fechaISO).toLocaleDateString("es-AR")}
+                {formatFechaISO(item.fechaISO)}
               </TableCell>
               <TableCell className="max-w-[180px] truncate">{item.razonSocial}</TableCell>
               <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
@@ -592,7 +593,7 @@ export function RecibosClient({
               <div>
                 <p className="font-medium">{viewTarget.razonSocial}</p>
                 <p className="text-muted-foreground">
-                  {new Date(viewTarget.fechaISO).toLocaleDateString("es-AR")}
+                  {formatFechaISO(viewTarget.fechaISO)}
                 </p>
                 {(viewTarget.numeroPresupuesto || viewTarget.numeroOrden || viewTarget.numeroReparacion) && (
                   <p className="text-xs text-muted-foreground">
@@ -662,7 +663,7 @@ export function RecibosClient({
                     {viewTarget.pagos.map((p) => (
                       <TableRow key={p.id}>
                         <TableCell className="whitespace-nowrap">
-                          {new Date(p.fechaISO).toLocaleDateString("es-AR")}
+                          {formatFechaISO(p.fechaISO)}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-right">{money(p.montoUsd)}</TableCell>
                         <TableCell className="whitespace-nowrap text-right">{money(p.tipoCambio)}</TableCell>

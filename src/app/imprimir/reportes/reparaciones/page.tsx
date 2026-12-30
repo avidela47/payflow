@@ -3,6 +3,7 @@ import { getSession, requireModuleAccess } from "@/lib/auth";
 import { getReparacionesReport, currentPeriodString } from "@/lib/reports";
 import { reparacionEstadoLabel } from "@/lib/reparacion-estados";
 import { COMPANY } from "@/lib/company";
+import { formatFechaISO } from "@/lib/fecha";
 import { PrintButton } from "@/components/print-button";
 
 // Igual criterio que /imprimir/reportes/ventas y el resto: fuera de
@@ -145,10 +146,10 @@ export default async function ImprimirReporteReparacionesPage({
               <tr key={entry.id} className="border-b border-gray-200">
                 <td className="p-2">{entry.numero}</td>
                 <td className="p-2">{entry.razonSocial}</td>
-                <td className="p-2">{entry.fechaISO}</td>
+                <td className="p-2">{formatFechaISO(entry.fechaISO)}</td>
                 <td className="p-2">{reparacionEstadoLabel(entry.estado)}</td>
                 <td className="p-2">{entry.tomadoPor || "—"}</td>
-                <td className="p-2">{entry.fechaEjecucionISO ?? "—"}</td>
+                <td className="p-2">{formatFechaISO(entry.fechaEjecucionISO)}</td>
               </tr>
             ))}
             {report.detail.length === 0 && (

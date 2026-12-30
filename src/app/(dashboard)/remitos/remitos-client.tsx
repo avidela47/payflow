@@ -27,6 +27,7 @@ import {
   type RemitoEstado,
 } from "@/lib/remito-estados";
 import { createRemito, updateRemito, updateRemitoEstado, deleteRemito } from "./actions";
+import { formatFechaISO } from "@/lib/fecha";
 
 export type LineaRemitoItem = {
   codigo?: string;
@@ -486,7 +487,7 @@ export function RemitosClient({
             <TableRow key={item.id}>
               <TableCell className="whitespace-nowrap font-medium">{item.numero}</TableCell>
               <TableCell className="whitespace-nowrap">
-                {new Date(item.fechaISO).toLocaleDateString("es-AR")}
+                {formatFechaISO(item.fechaISO)}
               </TableCell>
               <TableCell className="max-w-[200px] truncate">{item.razonSocial}</TableCell>
               <TableCell className="max-w-[160px] text-xs text-muted-foreground">
@@ -561,7 +562,7 @@ export function RemitosClient({
               <div>
                 <p className="font-medium">{viewTarget.razonSocial}</p>
                 <p className="text-muted-foreground">
-                  {new Date(viewTarget.fechaISO).toLocaleDateString("es-AR")}
+                  {formatFechaISO(viewTarget.fechaISO)}
                 </p>
               </div>
               <Badge variant={remitoEstadoBadgeVariant(viewTarget.estado)}>

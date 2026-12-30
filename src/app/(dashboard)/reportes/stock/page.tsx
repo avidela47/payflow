@@ -20,6 +20,7 @@ import {
   movimientoComponenteTipoBadgeVariant,
 } from "@/lib/movimiento-componente-tipos";
 import { requireModuleAccess, requireReportModules } from "@/lib/auth";
+import { formatFechaISO } from "@/lib/fecha";
 
 // Mismo criterio que Componentes/Luminarias: cotizan en U$D, no en pesos.
 function formatUsd(value: number): string {
@@ -189,7 +190,7 @@ export default async function ReporteStockPage({
             )}
             {report.movimientos.map((m) => (
               <TableRow key={m.id}>
-                <TableCell>{m.fechaISO}</TableCell>
+                <TableCell>{formatFechaISO(m.fechaISO)}</TableCell>
                 <TableCell className="font-medium">{m.codigoComponente}</TableCell>
                 <TableCell>{m.descripcionComponente}</TableCell>
                 <TableCell>

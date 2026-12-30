@@ -40,6 +40,7 @@ import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
 import { ExternalLink } from "lucide-react";
+import { formatFechaISO } from "@/lib/fecha";
 
 type TareaDoc = {
   id: string;
@@ -209,7 +210,7 @@ function TareaCard({
         <Badge variant={prioridadBadgeVariant(tarea.priority)}>{prioridadLabel(tarea.priority)}</Badge>
         {responsable && <span className="text-xs text-muted-foreground">{responsable}</span>}
         {tarea.due && (
-          <span className="text-xs text-muted-foreground">vence {new Date(tarea.due).toLocaleDateString("es-AR")}</span>
+          <span className="text-xs text-muted-foreground">vence {formatFechaISO(tarea.due)}</span>
         )}
       </div>
       <Select value={tarea.status} disabled={busy} onChange={(e) => cambiarEstado(e.target.value)} className="h-8 text-xs">
@@ -616,11 +617,11 @@ export function PipelineDetailClient({
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Inicio</dt>
-            <dd>{proyecto.start ? new Date(proyecto.start).toLocaleDateString("es-AR") : "—"}</dd>
+            <dd>{proyecto.start ? formatFechaISO(proyecto.start) : "—"}</dd>
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Fin estimado</dt>
-            <dd>{proyecto.end ? new Date(proyecto.end).toLocaleDateString("es-AR") : "—"}</dd>
+            <dd>{proyecto.end ? formatFechaISO(proyecto.end) : "—"}</dd>
           </div>
         </dl>
       </div>

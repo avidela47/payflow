@@ -4,6 +4,7 @@ import { getStockReport, currentPeriodString } from "@/lib/reports";
 import { luminariaOrigenLabel } from "@/lib/luminaria-origen";
 import { movimientoComponenteTipoLabel } from "@/lib/movimiento-componente-tipos";
 import { COMPANY } from "@/lib/company";
+import { formatFechaISO } from "@/lib/fecha";
 import { PrintButton } from "@/components/print-button";
 
 function formatUsd(value: number): string {
@@ -166,7 +167,7 @@ export default async function ImprimirReporteStockPage({
           <tbody>
             {report.movimientos.map((m) => (
               <tr key={m.id} className="border-b border-gray-200">
-                <td className="p-2">{m.fechaISO}</td>
+                <td className="p-2">{formatFechaISO(m.fechaISO)}</td>
                 <td className="p-2">{m.codigoComponente}</td>
                 <td className="p-2">{m.descripcionComponente}</td>
                 <td className="p-2">{movimientoComponenteTipoLabel(m.tipo)}</td>

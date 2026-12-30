@@ -24,6 +24,7 @@ import {
   type ReparacionEstado,
 } from "@/lib/reparacion-estados";
 import { tomarReparacion, ejecutarReparacion, deleteReparacion } from "../actions";
+import { formatFechaISO } from "@/lib/fecha";
 
 export type ReparacionDetalle = {
   id: string;
@@ -145,13 +146,13 @@ export function ReparacionDetalleClient({
         <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
           <div>
             <p className="text-muted-foreground">Fecha</p>
-            <p className="font-medium">{new Date(reparacion.fechaISO).toLocaleDateString("es-AR")}</p>
+            <p className="font-medium">{formatFechaISO(reparacion.fechaISO)}</p>
           </div>
           <div>
             <p className="text-muted-foreground">Entrega</p>
             <p className="font-medium">
               {reparacion.fechaEntregaISO
-                ? new Date(reparacion.fechaEntregaISO).toLocaleDateString("es-AR")
+                ? formatFechaISO(reparacion.fechaEntregaISO)
                 : "—"}
             </p>
           </div>
@@ -174,7 +175,7 @@ export function ReparacionDetalleClient({
           <p className="text-muted-foreground">
             Tomada por <span className="font-medium text-foreground">{reparacion.tomadoPor}</span>
             {reparacion.fechaTomadaISO && (
-              <> el {new Date(reparacion.fechaTomadaISO).toLocaleDateString("es-AR")}</>
+              <> el {formatFechaISO(reparacion.fechaTomadaISO)}</>
             )}
           </p>
         </div>
@@ -208,7 +209,7 @@ export function ReparacionDetalleClient({
             Componentes usados{" "}
             {reparacion.fechaEjecucionISO && (
               <span className="font-normal">
-                (lista el {new Date(reparacion.fechaEjecucionISO).toLocaleDateString("es-AR")})
+                (lista el {formatFechaISO(reparacion.fechaEjecucionISO)})
               </span>
             )}
           </h2>

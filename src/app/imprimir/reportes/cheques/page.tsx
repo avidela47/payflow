@@ -3,6 +3,7 @@ import { getSession, requireModuleAccess } from "@/lib/auth";
 import { getCheckReport, currentPeriodString } from "@/lib/reports";
 import { formatCurrency } from "@/lib/utils";
 import { COMPANY } from "@/lib/company";
+import { formatFechaISO } from "@/lib/fecha";
 import { PrintButton } from "@/components/print-button";
 import type { CheckStatus, CheckType, CheckDirection } from "@/models/Check";
 
@@ -213,7 +214,7 @@ export default async function ImprimirReporteChequesPage({
                 </td>
                 <td className="p-2">{TYPE_LABELS[entry.type]}</td>
                 <td className="p-2">{entry.checkNumber}</td>
-                <td className="p-2">{entry.paymentDateISO}</td>
+                <td className="p-2">{formatFechaISO(entry.paymentDateISO)}</td>
                 <td className="p-2">{STATUS_LABELS[entry.status]}</td>
                 <td className="p-2 text-right">{formatCurrency(entry.amount)}</td>
               </tr>
