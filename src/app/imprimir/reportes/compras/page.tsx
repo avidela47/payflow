@@ -3,6 +3,7 @@ import { getSession, requireModuleAccess } from "@/lib/auth";
 import { getPurchasesReport, currentPeriodString } from "@/lib/reports";
 import { formatCurrency } from "@/lib/utils";
 import { COMPANY } from "@/lib/company";
+import { formatFechaISO } from "@/lib/fecha";
 import { PrintButton } from "@/components/print-button";
 import type { PurchaseReceiptStatus } from "@/models/Purchase";
 
@@ -157,7 +158,7 @@ export default async function ImprimirReporteComprasPage({
             {report.detail.map((entry) => (
               <tr key={entry.id} className="border-b border-gray-200">
                 <td className="p-2">{entry.providerName}</td>
-                <td className="p-2">{entry.purchaseDateISO}</td>
+                <td className="p-2">{formatFechaISO(entry.purchaseDateISO)}</td>
                 <td className="p-2">{entry.paymentMethod ?? "—"}</td>
                 <td className="p-2">{RECEIPT_STATUS_LABELS[entry.receiptStatus]}</td>
                 <td className="p-2">{entry.paid ? "Pagada" : "Pendiente"}</td>

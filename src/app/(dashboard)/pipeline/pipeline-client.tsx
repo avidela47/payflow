@@ -40,6 +40,7 @@ import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import { formatFechaISO } from "@/lib/fecha";
 
 export type ClienteOption = { id: string; nombre: string };
 
@@ -432,9 +433,9 @@ function ProyectosTabla({
             <TableCell>{p.clienteNombre || "—"}</TableCell>
             <TableCell className="text-sm text-muted-foreground">{miembrosNombres(p.members)}</TableCell>
             <TableCell className="text-xs text-muted-foreground">
-              {p.start ? new Date(p.start).toLocaleDateString("es-AR") : "—"}
+              {p.start ? formatFechaISO(p.start) : "—"}
               {" – "}
-              {p.end ? new Date(p.end).toLocaleDateString("es-AR") : "—"}
+              {p.end ? formatFechaISO(p.end) : "—"}
             </TableCell>
             <TableCell>
               <Badge variant={prioridadBadgeVariant(p.priority)}>{prioridadLabel(p.priority)}</Badge>

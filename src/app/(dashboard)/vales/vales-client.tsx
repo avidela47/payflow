@@ -29,6 +29,7 @@ import {
   type ValeItemTipo,
 } from "@/lib/vale-estados";
 import { createVale, registrarDevolucionVale, deleteVale } from "./actions";
+import { formatFechaISO } from "@/lib/fecha";
 
 export type ItemValeForm = {
   descripcion: string;
@@ -390,7 +391,7 @@ export function ValesClient({ items }: { items: ValeItem[] }) {
             <TableRow key={item.id}>
               <TableCell className="whitespace-nowrap font-medium">{item.numero}</TableCell>
               <TableCell className="whitespace-nowrap">
-                {new Date(item.fechaSalidaISO).toLocaleDateString("es-AR")}
+                {formatFechaISO(item.fechaSalidaISO)}
               </TableCell>
               <TableCell className="max-w-[160px] truncate">{item.responsable}</TableCell>
               <TableCell className="max-w-[140px] truncate text-muted-foreground">
@@ -450,7 +451,7 @@ export function ValesClient({ items }: { items: ValeItem[] }) {
               <div>
                 <p className="font-medium">{viewTarget.responsable}</p>
                 <p className="text-muted-foreground">
-                  {new Date(viewTarget.fechaSalidaISO).toLocaleDateString("es-AR")} — emitido por{" "}
+                  {formatFechaISO(viewTarget.fechaSalidaISO)} — emitido por{" "}
                   {viewTarget.emitidoPor}
                 </p>
               </div>

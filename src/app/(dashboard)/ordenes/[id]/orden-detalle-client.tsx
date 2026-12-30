@@ -23,6 +23,7 @@ import {
 } from "@/lib/orden-trabajo-estados";
 import { proyectoEstadoLabel, proyectoEstadoBadgeVariant, type ProyectoEstado } from "@/lib/proyecto-estados";
 import { ejecutarOrdenTrabajo, deleteOrdenTrabajo, cancelarOrdenTrabajo } from "../actions";
+import { formatFechaISO } from "@/lib/fecha";
 
 export type OrdenDetalle = {
   id: string;
@@ -125,12 +126,12 @@ export function OrdenDetalleClient({
         <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
           <div>
             <p className="text-muted-foreground">Fecha</p>
-            <p className="font-medium">{new Date(orden.fechaISO).toLocaleDateString("es-AR")}</p>
+            <p className="font-medium">{formatFechaISO(orden.fechaISO)}</p>
           </div>
           <div>
             <p className="text-muted-foreground">Entrega</p>
             <p className="font-medium">
-              {orden.fechaEntregaISO ? new Date(orden.fechaEntregaISO).toLocaleDateString("es-AR") : "—"}
+              {orden.fechaEntregaISO ? formatFechaISO(orden.fechaEntregaISO) : "—"}
             </p>
           </div>
           <div>
@@ -248,7 +249,7 @@ export function OrdenDetalleClient({
             Stock a tomar al despachar{" "}
             {orden.fechaEjecucionISO && (
               <span className="font-normal">
-                (ejecutada el {new Date(orden.fechaEjecucionISO).toLocaleDateString("es-AR")})
+                (ejecutada el {formatFechaISO(orden.fechaEjecucionISO)})
               </span>
             )}
           </h2>

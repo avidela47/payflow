@@ -26,6 +26,7 @@ import {
   type OrdenTrabajoEstado,
 } from "@/lib/orden-trabajo-estados";
 import { createOrdenTrabajo, deleteOrdenTrabajo } from "./actions";
+import { formatFechaISO } from "@/lib/fecha";
 
 export type OrdenItem = {
   id: string;
@@ -338,7 +339,7 @@ export function OrdenesClient({
             <TableRow key={it.id}>
               <TableCell className="whitespace-nowrap font-medium">{it.numero}</TableCell>
               <TableCell className="whitespace-nowrap">
-                {new Date(it.fechaISO).toLocaleDateString("es-AR")}
+                {formatFechaISO(it.fechaISO)}
               </TableCell>
               <TableCell className="max-w-[200px] truncate">{it.razonSocial}</TableCell>
               <TableCell className="whitespace-nowrap text-xs text-muted-foreground">

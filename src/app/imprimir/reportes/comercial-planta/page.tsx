@@ -4,6 +4,7 @@ import { getComercialPlantaReport, currentPeriodString } from "@/lib/reports";
 import { presupuestoEstadoLabel } from "@/lib/presupuesto-estados";
 import { despachoEstadoLabel } from "@/lib/despacho-estados";
 import { COMPANY } from "@/lib/company";
+import { formatFechaISO } from "@/lib/fecha";
 import { PrintButton } from "@/components/print-button";
 
 function formatUsd(value: number): string {
@@ -167,7 +168,7 @@ export default async function ImprimirReporteComercialPlantaPage({
                 <td className="p-2">{entry.tipo}</td>
                 <td className="p-2">{entry.numero}</td>
                 <td className="p-2">{entry.razonSocial}</td>
-                <td className="p-2">{entry.fechaISO}</td>
+                <td className="p-2">{formatFechaISO(entry.fechaISO)}</td>
                 <td className="p-2">{entry.estado}</td>
                 <td className="p-2 text-right">
                   {entry.montoUsd !== undefined ? `U$D ${formatUsd(entry.montoUsd)}` : "—"}

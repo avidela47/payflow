@@ -4,6 +4,7 @@ import { getProduccionReport, currentPeriodString } from "@/lib/reports";
 import { ordenTrabajoEstadoLabel } from "@/lib/orden-trabajo-estados";
 import { proyectoEstadoLabel } from "@/lib/proyecto-estados";
 import { COMPANY } from "@/lib/company";
+import { formatFechaISO } from "@/lib/fecha";
 import { PrintButton } from "@/components/print-button";
 
 // Igual criterio que /imprimir/reportes/ventas y el resto: fuera de
@@ -178,7 +179,7 @@ export default async function ImprimirReporteProduccionPage({
                 <td className="p-2">{entry.tipo}</td>
                 <td className="p-2">{entry.numero}</td>
                 <td className="p-2">{entry.descripcion}</td>
-                <td className="p-2">{entry.fechaISO}</td>
+                <td className="p-2">{formatFechaISO(entry.fechaISO)}</td>
                 <td className="p-2">{entry.estado ?? "—"}</td>
                 <td className="p-2 text-right">{entry.cantidad ?? "—"}</td>
               </tr>

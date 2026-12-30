@@ -17,6 +17,7 @@ import { getProduccionReport, currentPeriodString } from "@/lib/reports";
 import { ordenTrabajoEstadoLabel, ordenTrabajoEstadoBadgeVariant } from "@/lib/orden-trabajo-estados";
 import { proyectoEstadoLabel, proyectoEstadoBadgeVariant } from "@/lib/proyecto-estados";
 import { requireModuleAccess, requireReportModules } from "@/lib/auth";
+import { formatFechaISO } from "@/lib/fecha";
 
 export default async function ReporteProduccionPage({
   searchParams,
@@ -208,7 +209,7 @@ export default async function ReporteProduccionPage({
                 <TableCell>{entry.tipo}</TableCell>
                 <TableCell className="font-medium">{entry.numero}</TableCell>
                 <TableCell>{entry.descripcion}</TableCell>
-                <TableCell>{entry.fechaISO}</TableCell>
+                <TableCell>{formatFechaISO(entry.fechaISO)}</TableCell>
                 <TableCell>{entry.estado ?? "—"}</TableCell>
                 <TableCell className="text-right">{entry.cantidad ?? "—"}</TableCell>
               </TableRow>

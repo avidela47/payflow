@@ -17,6 +17,7 @@ import { getComercialPlantaReport, currentPeriodString } from "@/lib/reports";
 import { presupuestoEstadoLabel, presupuestoEstadoBadgeVariant } from "@/lib/presupuesto-estados";
 import { despachoEstadoLabel, despachoEstadoBadgeVariant } from "@/lib/despacho-estados";
 import { requireModuleAccess, requireReportModules } from "@/lib/auth";
+import { formatFechaISO } from "@/lib/fecha";
 
 // Mismo criterio que Componentes/Luminarias/Presupuestos/Despachos/
 // Recibos: estos 3 módulos cotizan en U$D, no en pesos — por eso acá se
@@ -192,7 +193,7 @@ export default async function ReporteComercialPlantaPage({
                 <TableCell>{entry.tipo}</TableCell>
                 <TableCell className="font-medium">{entry.numero}</TableCell>
                 <TableCell>{entry.razonSocial}</TableCell>
-                <TableCell>{entry.fechaISO}</TableCell>
+                <TableCell>{formatFechaISO(entry.fechaISO)}</TableCell>
                 <TableCell>{entry.estado}</TableCell>
                 <TableCell className="text-right">
                   {entry.montoUsd !== undefined ? `U$D ${formatUsd(entry.montoUsd)}` : "—"}

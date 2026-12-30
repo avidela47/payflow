@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { getReparacionesReport, currentPeriodString } from "@/lib/reports";
 import { reparacionEstadoLabel, reparacionEstadoBadgeVariant } from "@/lib/reparacion-estados";
 import { requireModuleAccess, requireReportModules } from "@/lib/auth";
+import { formatFechaISO } from "@/lib/fecha";
 
 export default async function ReporteReparacionesPage({
   searchParams,
@@ -158,14 +159,14 @@ export default async function ReporteReparacionesPage({
               <TableRow key={entry.id}>
                 <TableCell className="font-medium">{entry.numero}</TableCell>
                 <TableCell>{entry.razonSocial}</TableCell>
-                <TableCell>{entry.fechaISO}</TableCell>
+                <TableCell>{formatFechaISO(entry.fechaISO)}</TableCell>
                 <TableCell>
                   <Badge variant={reparacionEstadoBadgeVariant(entry.estado)}>
                     {reparacionEstadoLabel(entry.estado)}
                   </Badge>
                 </TableCell>
                 <TableCell>{entry.tomadoPor || "—"}</TableCell>
-                <TableCell>{entry.fechaEjecucionISO ?? "—"}</TableCell>
+                <TableCell>{formatFechaISO(entry.fechaEjecucionISO)}</TableCell>
               </TableRow>
             ))}
           </TableBody>

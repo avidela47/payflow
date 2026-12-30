@@ -27,6 +27,7 @@ import {
 } from "@/lib/despacho-estados";
 import { luminariaOrigenLabel, type LuminariaOrigen } from "@/lib/luminaria-origen";
 import { createDespacho, confirmarDespacho, anularDespacho, deleteDespacho } from "./actions";
+import { formatFechaISO } from "@/lib/fecha";
 
 export type ItemDespachoForm = {
   codigo: string;
@@ -593,7 +594,7 @@ export function DespachosClient({
             <TableRow key={item.id}>
               <TableCell className="whitespace-nowrap font-medium">{item.numero}</TableCell>
               <TableCell className="whitespace-nowrap">
-                {new Date(item.fechaISO).toLocaleDateString("es-AR")}
+                {formatFechaISO(item.fechaISO)}
               </TableCell>
               <TableCell className="max-w-[200px] truncate">{item.razonSocial}</TableCell>
               <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
@@ -654,7 +655,7 @@ export function DespachosClient({
               <div>
                 <p className="font-medium">{viewTarget.razonSocial}</p>
                 <p className="text-muted-foreground">
-                  {new Date(viewTarget.fechaISO).toLocaleDateString("es-AR")}
+                  {formatFechaISO(viewTarget.fechaISO)}
                 </p>
                 {(viewTarget.numeroPresupuesto || viewTarget.numeroReparacion) && (
                   <p className="text-xs text-muted-foreground">

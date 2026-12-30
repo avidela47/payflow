@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { formatCurrency } from "@/lib/utils";
 import { getPurchasesReport, currentPeriodString } from "@/lib/reports";
 import { requireModuleAccess, requireReportModules } from "@/lib/auth";
+import { formatFechaISO } from "@/lib/fecha";
 import type { PurchaseReceiptStatus } from "@/models/Purchase";
 
 const RECEIPT_STATUS_LABELS: Record<PurchaseReceiptStatus, string> = {
@@ -198,7 +199,7 @@ export default async function ReporteComprasPage({
             {report.detail.map((entry) => (
               <TableRow key={entry.id}>
                 <TableCell className="font-medium">{entry.providerName}</TableCell>
-                <TableCell>{entry.purchaseDateISO}</TableCell>
+                <TableCell>{formatFechaISO(entry.purchaseDateISO)}</TableCell>
                 <TableCell>{entry.paymentMethod ?? "—"}</TableCell>
                 <TableCell>{RECEIPT_STATUS_LABELS[entry.receiptStatus]}</TableCell>
                 <TableCell>

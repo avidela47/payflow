@@ -9,7 +9,10 @@
      Empleados): sin los botones/ABM propios del tablero. "+ Nuevo cliente"
      lo da de alta en Clientes de PayFlow.
    - Íconos SVG (lucide) en vez del webfont Tabler; colores de PayFlow.
+   - Fechas siempre dd/mm/aaaa (campoFecha), sin depender del idioma del
+     navegador.
    - Listener global de teclado registrado para poder sacarlo (destroy). */
+import { abrirCalendario, completarFecha, enmascararFecha, errorFecha, formatFechaISO, parseFecha } from "@/lib/fecha";
 import { CONTROL_CSS } from "./control-assets";
 
 const ICONS = {"ti-arrow-back-up":"<path d=\"M9 14 4 9l5-5\"/><path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\"/>","ti-building":"<path d=\"M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z\"/><path d=\"M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2\"/><path d=\"M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2\"/><path d=\"M10 6h4\"/><path d=\"M10 10h4\"/><path d=\"M10 14h4\"/><path d=\"M10 18h4\"/>","ti-check":"<path d=\"M20 6 9 17l-5-5\"/>","ti-paperclip":"<path d=\"m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48\"/>","ti-pencil":"<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\"/><path d=\"m15 5 4 4\"/>","ti-player-skip-forward":"<polygon points=\"5 4 15 12 5 20 5 4\"/><line x1=\"19\" x2=\"19\" y1=\"5\" y2=\"19\"/>","ti-plus":"<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>","ti-route":"<circle cx=\"6\" cy=\"19\" r=\"3\"/><path d=\"M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15\"/><circle cx=\"18\" cy=\"5\" r=\"3\"/>","ti-trash":"<path d=\"M3 6h18\"/><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"/><path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"/><line x1=\"10\" x2=\"10\" y1=\"11\" y2=\"17\"/><line x1=\"14\" x2=\"14\" y1=\"11\" y2=\"17\"/>","ti-truck":"<path d=\"M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2\"/><path d=\"M15 18H9\"/><path d=\"M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14\"/><circle cx=\"17\" cy=\"18\" r=\"2\"/><circle cx=\"7\" cy=\"18\" r=\"2\"/>","ti-users":"<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\"/><path d=\"M16 3.13a4 4 0 0 1 0 7.75\"/>","ti-x":"<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>"};
@@ -256,6 +259,37 @@ function adjBlock(kind, id, s, e) {
 }
 
 /* ---------------- campos ---------------- */
+// Envuelve un <input type="date">: se escribe dd/mm/aaaa en un campo de texto y
+// el nativo queda oculto con el valor ISO, sus oninput/onchange y el calendario.
+function campoFecha(nat) {
+  var previo = formatFechaISO(nat.value, ""), guardado = nat.value;
+  var txt = h("input", { type: "text", inputmode: "numeric", autocomplete: "off", placeholder: "dd/mm/aaaa", value: previo, style: "padding-right:26px" });
+  function aplicar(v) {
+    txt.value = previo = v; txt.setCustomValidity(errorFecha(v));
+    var n = parseFecha(v); if (nat.value === n) return;
+    nat.value = n; nat.dispatchEvent(new Event("input"));
+  }
+  function confirmar() {
+    aplicar(completarFecha(txt.value));
+    if (nat.value !== guardado) nat.dispatchEvent(new Event("change"));
+  }
+  txt.oninput = function () {
+    var v = txt.value, pos = txt.selectionStart, fin = pos === v.length;
+    aplicar(enmascararFecha(v, previo, fin));
+    if (!fin) txt.setSelectionRange(pos, pos);
+  };
+  txt.onblur = confirmar;
+  txt.onkeydown = function (ev) { if (ev.key === "Enter") confirmar(); };
+  nat.addEventListener("change", function () {
+    guardado = nat.value;
+    if (parseFecha(txt.value) !== nat.value) { txt.value = previo = formatFechaISO(nat.value, ""); txt.setCustomValidity(""); }
+  });
+  nat.tabIndex = -1; nat.setAttribute("aria-hidden", "true");
+  nat.style.cssText = "position:absolute;right:0;bottom:0;width:26px;height:100%;padding:0;border:0;opacity:0;pointer-events:none";
+  return h("div", { style: "position:relative" }, txt, nat,
+    h("button", { type: "button", "aria-label": "Abrir calendario", style: "position:absolute;right:6px;top:50%;transform:translateY(-50%);padding:0;border:0;background:none;color:inherit;opacity:.65;cursor:pointer;line-height:0",
+      onclick: function () { abrirCalendario(nat); } }, ic("ti-calendar")));
+}
 function fieldInput(kind, id, s, f, e, upd) {
   var d = (e && e.d) || {}, v = d[f.k], inp;
   if (f.type === "textarea") inp = h("textarea", { value: v || "", placeholder: f.ph || "" });
@@ -266,7 +300,7 @@ function fieldInput(kind, id, s, f, e, upd) {
   inp.oninput = function () { setD(kind, id, s, f.k, this.value, false); if (upd) upd(); };
   inp.onchange = function () { setD(kind, id, s, f.k, this.value, true); if (upd) upd(); if (f.rerender) render(); };
   return h("div", { cls: "dc-fi" + (f.full || f.type === "textarea" ? " full" : "") },
-    h("label", {}, f.l, f.req ? h("i", { cls: "req", text: " *" }) : null), inp);
+    h("label", {}, f.l, f.req ? h("i", { cls: "req", text: " *" }) : null), f.type === "date" ? campoFecha(inp) : inp);
 }
 function clienteSelect(val) {
   var sel = h("select", {}, h("option", { value: "", text: "Elegir cliente…" }),
@@ -507,7 +541,7 @@ function factBlock(kind, o, viewKind) {
     function inp(k, type, ph) {
       var x = h("input", { type: type, value: c[k] || "", placeholder: ph || "", inputmode: k === "monto" ? "decimal" : null });
       x.onchange = function () { var v = x.value; updFact(kind, o.id, function (ff) { if (ff.cobros[idx]) ff.cobros[idx][k] = v; }); paint(); };
-      return x;
+      return type === "date" ? campoFecha(x) : x;
     }
     var es = h("select", {}, h("option", { value: "previsto", text: "A cobrar" }), h("option", { value: "cobrado", text: "Cobrado" })); es.value = c.estado || "previsto";
     es.onchange = function () { var v = es.value; updFact(kind, o.id, function (ff) { if (!ff.cobros[idx]) return; ff.cobros[idx].estado = v; if (v === "cobrado" && !ff.cobros[idx].fecha) ff.cobros[idx].fecha = iso(); }); render(); };

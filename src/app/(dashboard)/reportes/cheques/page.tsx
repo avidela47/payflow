@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { formatCurrency } from "@/lib/utils";
 import { getCheckReport, currentPeriodString } from "@/lib/reports";
 import { requireModuleAccess, requireReportModules } from "@/lib/auth";
+import { formatFechaISO } from "@/lib/fecha";
 import type { CheckStatus, CheckType, CheckDirection } from "@/models/Check";
 
 const DIRECTION_LABELS: Record<CheckDirection, string> = {
@@ -284,7 +285,7 @@ export default async function ReporteChequesPage({
                 </TableCell>
                 <TableCell>{TYPE_LABELS[entry.type]}</TableCell>
                 <TableCell>{entry.checkNumber}</TableCell>
-                <TableCell>{entry.paymentDateISO}</TableCell>
+                <TableCell>{formatFechaISO(entry.paymentDateISO)}</TableCell>
                 <TableCell>
                   <Badge variant={STATUS_BADGE_VARIANT[entry.status]}>
                     {STATUS_LABELS[entry.status]}

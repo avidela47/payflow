@@ -33,6 +33,7 @@ import {
   updatePresupuestoEstado,
   deletePresupuesto,
 } from "./actions";
+import { formatFechaISO } from "@/lib/fecha";
 
 function formatMoneda(value: number, moneda: string): string {
   const formatted = new Intl.NumberFormat("es-AR", {
@@ -700,7 +701,7 @@ export function PresupuestosClient({
                 {item.numero}
               </TableCell>
               <TableCell className="whitespace-nowrap">
-                {new Date(item.fechaISO).toLocaleDateString("es-AR")}
+                {formatFechaISO(item.fechaISO)}
               </TableCell>
               <TableCell className="max-w-[220px]">
                 <p className="truncate">{item.razonSocial}</p>
@@ -805,7 +806,7 @@ export function PresupuestosClient({
                 </p>
                 <p className="font-medium">{viewTarget.numero}</p>
                 <p className="text-muted-foreground">
-                  {new Date(viewTarget.fechaISO).toLocaleDateString("es-AR")} —
+                  {formatFechaISO(viewTarget.fechaISO)} —
                   validez {viewTarget.validezDias} días
                 </p>
                 <Badge
