@@ -1,7 +1,18 @@
+import dynamic from "next/dynamic";
 import { connectDB } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { CalendarEvent } from "@/models/CalendarEvent";
-import { CalendarClient, type CalendarEventItem } from "./calendario-client";
+import { getCheckCalendarItems } from "./cheques-calendario";
+import type { CalendarEventItem } from "./calendario-client";
+
+// Sin render en el servidor: el calendario ubica cada evento según la hora
+// local del navegador, y si el servidor corre en UTC los de "todo el día"
+// (los cheques siempre lo son) caían en dos días y React tiraba error de
+// hidratación al corregirlos.
+const CalendarClient = dynamic(
+  () => import("./calendario-client").then((mod) => mod.CalendarClient),
+  { ssr: false }
+);
 
 // Traemos una ventana amplia (6 meses atrás / 6 adelante) y el resto de
 // la navegación entre mes/semana/día se hace en el cliente, sin volver a
@@ -17,15 +28,25 @@ export default async function CalendarioPage() {
 
   // Privado por usuario (ver CalendarEvent.ts) — cada uno ve solo sus
   // propios eventos.
-  const events = session?.user
-    ? await CalendarEvent.find({
-        user: session.user.id,
-        startsAt: { $gte: from, $lte: to },
-      })
-        .sort({ startsAt: 1 })
-        .limit(1000)
-        .lean()
-    : [];
+  //
+  // Los cheques son la excepción: son datos de la empresa, no de un usuario,
+  // así que los ve cualquiera que tenga acceso al módulo Cheques. A quien lo
+  // tiene restringido no se le manda nada (ni importes ni nombres).
+  const canSeeChecks =
+    !!session?.user && !session.user.restrictedModules?.includes("cheques");
+
+  const [events, checkItems] = await Promise.all([
+    session?.user
+      ? CalendarEvent.find({
+          user: session.user.id,
+          startsAt: { $gte: from, $lte: to },
+        })
+          .sort({ startsAt: 1 })
+          .limit(1000)
+          .lean()
+      : [],
+    canSeeChecks ? getCheckCalendarItems(now) : [],
+  ]);
 
   const eventItems: CalendarEventItem[] = events.map((event) => ({
     id: event._id.toString(),
@@ -47,7 +68,7 @@ export default async function CalendarioPage() {
         </p>
       </div>
 
-      <CalendarClient events={eventItems} />
+      <CalendarClient events={[...eventItems, ...checkItems]} showChecksLegend={canSeeChecks} />
     </div>
   );
 }
